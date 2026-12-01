@@ -1,7 +1,7 @@
 //! Safety use survives the real wire/storage path and closes every Today gate.
 use std::{fs, sync::Arc};
 
-use chrono::{Duration, Utc};
+use closet::clock::UtcTimestamp;
 use closet::{
     api,
     models::{
@@ -10,6 +10,7 @@ use closet::{
     },
     store::{GenerationBasis, Store, styling_hash},
 };
+use jiff::SignedDuration;
 use reqwest::{Client, StatusCode};
 
 const OWNER: &str = "fictional-safety-use-test-credential";
@@ -35,12 +36,12 @@ fn sync(items: Vec<CatalogItem>) -> SyncRequest {
         allow_empty: false,
     }
 }
-fn outfit(id: &str, inputs: TodayRequest, now: chrono::DateTime<Utc>) -> TodayResult {
+fn outfit(id: &str, inputs: TodayRequest, now: UtcTimestamp) -> TodayResult {
     TodayResult {
         generation_id: id.into(),
         inputs,
         generated_at: now,
-        expires_at: now + Duration::hours(1),
+        expires_at: now + SignedDuration::from_hours(1),
         freshness: Freshness::Ready,
         stale_reasons: Vec::new(),
         weather: None,
@@ -118,8 +119,8 @@ async fn http_sqlite_revisions_retry_backup_and_cached_outfits_respect_safety_us
         .unwrap();
     assert_eq!(initial.status(), StatusCode::OK);
     let initial: SyncReport = initial.json().await.unwrap();
-    let now = Utc::now();
-    let date = now.date_naive().to_string();
+    let now = UtcTimestamp::now();
+    let date = now.utc_date().to_string();
     let basis = || GenerationBasis {
         date: date.clone(),
         timezone: "UTC".into(),

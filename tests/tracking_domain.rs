@@ -1,14 +1,15 @@
 //! Fictional garments, real SQLite, and the same normalized reducer as readers.
-use chrono::{DateTime, Duration, Utc};
+use closet::clock::UtcTimestamp;
 use closet::{
     models::{CatalogItem, SyncRequest},
     store::Store,
     tracking::models::*,
 };
+use jiff::SignedDuration;
 use uuid::Uuid;
 
-fn t(ms: i64) -> DateTime<Utc> {
-    DateTime::<Utc>::UNIX_EPOCH + Duration::milliseconds(ms)
+fn t(ms: i64) -> UtcTimestamp {
+    UtcTimestamp::UNIX_EPOCH + SignedDuration::from_millis(ms)
 }
 fn id<T: std::str::FromStr>(s: &str) -> T
 where
@@ -1871,7 +1872,7 @@ async fn coverage_checkpoints_are_bounded_and_loss_config_import_gaps_preserve_h
         page.intervals
     );
     let mut conflicting = rig.store.tracking_export(t(rig.now)).await.unwrap();
-    conflicting.coverage[0].started_at += Duration::milliseconds(1);
+    conflicting.coverage[0].started_at += SignedDuration::from_millis(1);
     assert!(matches!(
         rig.command(TrackingCommand::Import {
             data: Box::new(conflicting)

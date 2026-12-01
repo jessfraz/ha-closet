@@ -8,9 +8,9 @@ use std::{
     },
 };
 
+use crate::clock::UtcTimestamp;
 use anyhow::Context as _;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::Utc;
 use dropshot::{
     ApiDescription, Body, ClientErrorStatusCode as Status, ConfigDropshot, HttpError,
     HttpResponseAccepted, HttpResponseHeaders, HttpResponseOk, HttpServer, HttpServerStarter, Path,
@@ -105,8 +105,8 @@ impl Context {
     }
     fn date(&self) -> String {
         self.today.as_ref().map_or_else(
-            || Utc::now().date_naive().to_string(),
-            |config| config.local_date(Utc::now()),
+            || UtcTimestamp::now().utc_date().to_string(),
+            |config| config.local_date(UtcTimestamp::now()),
         )
     }
 }
@@ -508,7 +508,7 @@ async fn today_get(
                 &context.date(),
                 context.timezone(),
                 context.fingerprint(),
-                Utc::now(),
+                UtcTimestamp::now(),
                 query.into_inner().footwear_requirement,
             )
             .await
@@ -837,9 +837,7 @@ async fn tracking_analytics(
     administrator(&request)?;
     let query = query.into_inner();
     let context = request.context();
-    let timezone = context
-        .timezone()
-        .parse()
+    let timezone = jiff::tz::TimeZone::get(context.timezone())
         .map_err(|_| HttpError::for_internal_error("invalid_timezone".into()))?;
     let report = context
         .store

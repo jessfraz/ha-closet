@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
-use chrono::{DateTime, Utc};
+use crate::clock::UtcTimestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -347,7 +347,7 @@ pub struct PortReadback {
 #[serde(deny_unknown_fields)]
 pub struct ReaderReadback {
     pub reader_id: ReaderId,
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub capabilities: ReaderCapabilities,
     pub ports: Vec<PortReadback>,
 }
@@ -477,8 +477,8 @@ pub enum ReaderFault {
 #[serde(deny_unknown_fields)]
 pub struct PortCoverage {
     pub port_id: PortId,
-    pub started_at: DateTime<Utc>,
-    pub ended_at: DateTime<Utc>,
+    pub started_at: UtcTimestamp,
+    pub ended_at: UtcTimestamp,
     pub proof: CoverageProof,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -486,8 +486,8 @@ pub struct PortCoverage {
 pub struct TagObservation {
     pub epc: Epc,
     pub port_id: PortId,
-    pub first_seen_at: DateTime<Utc>,
-    pub last_seen_at: DateTime<Utc>,
+    pub first_seen_at: UtcTimestamp,
+    pub last_seen_at: UtcTimestamp,
     pub read_count: u32,
     pub tid: Option<String>,
     pub peak_rssi_cdbm: Option<i32>,
@@ -502,7 +502,7 @@ pub struct ObservationBatch {
     pub capture_session: Option<SessionId>,
     pub session: Uuid,
     pub sequence: u64,
-    pub observed_at: DateTime<Utc>,
+    pub observed_at: UtcTimestamp,
     pub connected: bool,
     pub coverage: Vec<PortCoverage>,
     pub observations: Vec<TagObservation>,
@@ -524,8 +524,8 @@ pub enum CoverageState {
 pub struct PortHealth {
     pub port_id: PortId,
     pub state: CoverageState,
-    pub healthy_since: Option<DateTime<Utc>>,
-    pub last_coverage_at: Option<DateTime<Utc>>,
+    pub healthy_since: Option<UtcTimestamp>,
+    pub last_coverage_at: Option<UtcTimestamp>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -535,7 +535,7 @@ pub struct TrackingHealth {
     pub required_ports: usize,
     pub ports: Vec<PortHealth>,
     pub recent_unknown_tag_count: usize,
-    pub restart_at: DateTime<Utc>,
+    pub restart_at: UtcTimestamp,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -578,14 +578,14 @@ pub struct PhysicalUnit {
     pub current_area: Option<AreaId>,
     pub has_binding: bool,
     pub installation: Installation,
-    pub baseline_at: Option<DateTime<Utc>>,
+    pub baseline_at: Option<UtcTimestamp>,
     pub evidence: StateEvidence,
-    pub fence_at: DateTime<Utc>,
+    pub fence_at: UtcTimestamp,
     pub paused: bool,
     pub retired: bool,
     pub archived: bool,
     pub exception: Option<TrackingException>,
-    pub changed_at: DateTime<Utc>,
+    pub changed_at: UtcTimestamp,
     pub last_event_id: Option<i64>,
 }
 impl PhysicalUnit {
@@ -657,8 +657,8 @@ pub enum BorrowState {
 #[serde(deny_unknown_fields)]
 pub struct EnrollmentCandidate {
     pub epc: Epc,
-    pub first_seen_at: DateTime<Utc>,
-    pub last_seen_at: DateTime<Utc>,
+    pub first_seen_at: UtcTimestamp,
+    pub last_seen_at: UtcTimestamp,
     pub read_count: u64,
     pub bound_unit_id: Option<UnitId>,
     pub selectable: bool,
@@ -673,8 +673,8 @@ pub struct EnrollmentSession {
     pub cursor: usize,
     pub state: EnrollmentState,
     pub capture_version: u32,
-    pub capture_started_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub capture_started_at: UtcTimestamp,
+    pub expires_at: UtcTimestamp,
     pub borrow_state: BorrowState,
     pub candidates: Vec<EnrollmentCandidate>,
     pub capture_overflow: bool,
@@ -832,8 +832,8 @@ pub struct ObservationRef {
     pub session: Uuid,
     pub sequence: u64,
     pub port_id: PortId,
-    pub observed_at: DateTime<Utc>,
-    pub received_at: DateTime<Utc>,
+    pub observed_at: UtcTimestamp,
+    pub received_at: UtcTimestamp,
     pub event_ref: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -842,8 +842,8 @@ pub struct RecentRead {
     pub epc: Epc,
     pub port_id: PortId,
     pub reader_id: ReaderId,
-    pub observed_at: DateTime<Utc>,
-    pub received_at: DateTime<Utc>,
+    pub observed_at: UtcTimestamp,
+    pub received_at: UtcTimestamp,
     pub purpose: ObservationPurpose,
     pub data_source: DataSource,
     pub read_count: u32,
@@ -855,7 +855,7 @@ pub struct RecentRead {
 #[serde(deny_unknown_fields)]
 pub struct DecisionDiagnostic {
     pub unit_id: UnitId,
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub reason: DecisionReason,
     pub area_id: Option<AreaId>,
     pub evidence: Vec<ObservationRef>,
@@ -863,7 +863,7 @@ pub struct DecisionDiagnostic {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FaultDiagnostic {
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub reader_id: Option<ReaderId>,
     pub port_id: Option<PortId>,
     pub code: ReaderFault,
@@ -898,7 +898,7 @@ pub enum HistoryKind {
 pub struct HistoryEvent {
     pub id: i64,
     pub unit_id: UnitId,
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub actor: String,
     pub kind: HistoryKind,
     pub reason: DecisionReason,
@@ -947,9 +947,9 @@ impl CoverageEndReason {
 #[serde(deny_unknown_fields)]
 pub struct CoverageInterval {
     pub id: i64,
-    pub started_at: DateTime<Utc>,
-    pub verified_through: DateTime<Utc>,
-    pub ended_at: Option<DateTime<Utc>>,
+    pub started_at: UtcTimestamp,
+    pub verified_through: UtcTimestamp,
+    pub ended_at: Option<UtcTimestamp>,
     pub end_reason: Option<CoverageEndReason>,
     pub configuration_version: i64,
 }
@@ -967,7 +967,7 @@ pub struct TrackingExport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coverage: Vec<CoverageInterval>,
     pub schema_version: u16,
-    pub exported_at: DateTime<Utc>,
+    pub exported_at: UtcTimestamp,
     pub tracking_revision: i64,
     pub configuration_version: i64,
     pub config: TrackingConfig,
@@ -995,15 +995,15 @@ pub struct TagBinding {
     pub id: i64,
     pub unit_id: UnitId,
     pub epc: Epc,
-    pub bound_at: DateTime<Utc>,
-    pub retired_at: Option<DateTime<Utc>>,
+    pub bound_at: UtcTimestamp,
+    pub retired_at: Option<UtcTimestamp>,
     pub retirement: Option<BindingRetirement>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigurationVersion {
     pub version: i64,
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub config: TrackingConfig,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -1031,7 +1031,7 @@ pub struct ReaderOperation {
     pub applied_fingerprint: Option<String>,
     pub known_fingerprints: Vec<String>,
     pub phase: ReaderOperationPhase,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: UtcTimestamp,
 }
 impl ReaderOperation {
     /// Ownership survives an uncertain reply until exact absence is confirmed.
@@ -1083,7 +1083,7 @@ pub struct ReaderControlOperation {
     pub original: LlrpControlSettings,
     pub applied: LlrpControlSettings,
     pub phase: ReaderControlPhase,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: UtcTimestamp,
 }
 impl ReaderControlOperation {
     pub fn requires_cleanup(&self) -> bool {
@@ -1215,14 +1215,14 @@ mod legacy_hash {
         has_binding: bool,
         #[serde(with = "OldInstallation")]
         installation: Installation,
-        baseline_at: Option<chrono::DateTime<chrono::Utc>>,
+        baseline_at: Option<UtcTimestamp>,
         evidence: StateEvidence,
-        fence_at: chrono::DateTime<chrono::Utc>,
+        fence_at: UtcTimestamp,
         paused: bool,
         retired: bool,
         archived: bool,
         exception: Option<TrackingException>,
-        changed_at: chrono::DateTime<chrono::Utc>,
+        changed_at: UtcTimestamp,
         last_event_id: Option<i64>,
     }
     #[derive(Serialize)]
@@ -1257,7 +1257,7 @@ mod legacy_hash {
     struct OldHistory {
         id: i64,
         unit_id: UnitId,
-        at: chrono::DateTime<chrono::Utc>,
+        at: UtcTimestamp,
         actor: String,
         kind: HistoryKind,
         reason: DecisionReason,
@@ -1295,7 +1295,7 @@ mod legacy_hash {
     #[derive(Serialize)]
     struct PreviousConfiguration<'a> {
         version: i64,
-        at: chrono::DateTime<chrono::Utc>,
+        at: UtcTimestamp,
         #[serde(serialize_with = "previous_config")]
         config: &'a TrackingConfig,
     }
@@ -1322,7 +1322,7 @@ mod legacy_hash {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         coverage: Vec<CoverageInterval>,
         schema_version: u16,
-        exported_at: chrono::DateTime<chrono::Utc>,
+        exported_at: UtcTimestamp,
         tracking_revision: i64,
         configuration_version: i64,
         #[serde(serialize_with = "previous_config")]
@@ -1365,7 +1365,7 @@ mod legacy_hash {
         #[serde(serialize_with = "configurations")]
         configurations: Vec<ConfigurationVersion>,
         schema_version: u16,
-        exported_at: chrono::DateTime<chrono::Utc>,
+        exported_at: UtcTimestamp,
         tracking_revision: i64,
         configuration_version: i64,
         #[serde(serialize_with = "previous_config")]

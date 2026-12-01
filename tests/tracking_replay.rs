@@ -60,14 +60,14 @@ async fn configuration_and_restart_events_replay_without_reusing_old_coverage() 
             area.enabled = false;
         }
         scenario.steps.push(Step::Restart {
-            at: scenario.started_at + chrono::Duration::seconds(5),
+            at: scenario.started_at + jiff::SignedDuration::from_secs(5),
         });
         scenario.steps.push(Step::Configure {
-            at: scenario.started_at + chrono::Duration::seconds(6),
+            at: scenario.started_at + jiff::SignedDuration::from_secs(6),
             config,
         });
         scenario.steps.push(Step::Tick {
-            at: scenario.started_at + chrono::Duration::hours(1),
+            at: scenario.started_at + jiff::SignedDuration::from_hours(1),
         });
         scenario
     }

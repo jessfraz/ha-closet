@@ -5,8 +5,8 @@ use std::{
     path::Path,
 };
 
+use crate::clock::UtcTimestamp;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool,
@@ -377,7 +377,7 @@ impl Store {
         store.remove_purchase_condition().await?;
         store.interrupt_running().await?;
         store
-            .tracking_startup(Utc::now())
+            .tracking_startup(UtcTimestamp::now())
             .await
             .map_err(StoreError::from)?;
         Ok(store)
@@ -829,7 +829,7 @@ impl Store {
         key: Option<&str>,
         fence: Option<&FenceToken>,
     ) -> Result<SyncReport> {
-        self.sync_fenced_at(request, expected, actor, key, fence, Utc::now())
+        self.sync_fenced_at(request, expected, actor, key, fence, UtcTimestamp::now())
             .await
     }
 
@@ -840,7 +840,7 @@ impl Store {
         expected: Option<i64>,
         actor: &str,
         key: Option<&str>,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<SyncReport> {
         self.sync_fenced_at(request, expected, actor, key, None, now)
             .await
@@ -853,7 +853,7 @@ impl Store {
         actor: &str,
         key: Option<&str>,
         fence: Option<&FenceToken>,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<SyncReport> {
         let catalog = validate_catalog(request.items)?;
         if catalog.items().is_empty() && !request.allow_empty && !request.dry_run {
@@ -1000,7 +1000,7 @@ impl Store {
             id: uuid::Uuid::now_v7().to_string(),
             status: GenerationStatus::Running,
             inputs,
-            started_at: Utc::now(),
+            started_at: UtcTimestamp::now(),
             finished_at: None,
             error_code: None,
         };
@@ -1070,7 +1070,7 @@ impl Store {
             GenerationStatus::Failed
         };
         operation.error_code = outcome.err().map(str::to_owned);
-        operation.finished_at = Some(Utc::now());
+        operation.finished_at = Some(UtcTimestamp::now());
         save_generation(&mut tx, &operation).await?;
         tx.commit().await?;
         Ok(())
@@ -1081,7 +1081,7 @@ impl Store {
         date: &str,
         timezone: &str,
         config_hash: &str,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         footwear_requirement: Option<SafetyRequirement>,
     ) -> Result<TodayResponse> {
         let mut tx = self.pool.begin().await?;
@@ -1158,7 +1158,7 @@ impl Store {
         for body in rows {
             let mut generation: Generation = serde_json::from_str(&body)?;
             generation.status = GenerationStatus::Interrupted;
-            generation.finished_at = Some(Utc::now());
+            generation.finished_at = Some(UtcTimestamp::now());
             generation.error_code = Some("interrupted".into());
             save_generation(&mut tx, &generation).await?;
         }
@@ -1749,7 +1749,8 @@ async fn variant_groups(
 mod tests {
     use std::{borrow::Cow, collections::BTreeMap, path::Path};
 
-    use chrono::{Duration, Utc};
+    use crate::clock::UtcTimestamp;
+    use jiff::SignedDuration;
     use sqlx::{
         Connection, Execute, QueryBuilder, Row, SqliteConnection, sqlite::SqliteConnectOptions,
     };
@@ -1880,8 +1881,8 @@ mod tests {
                 .bind(key).bind(request_hash).bind(serde_json::to_string(&response).unwrap())
                 .execute(&mut connection).await.unwrap();
         }
-        let now = Utc::now();
-        let date = now.date_naive().to_string();
+        let now = UtcTimestamp::now();
+        let date = now.utc_date().to_string();
         for (id, status, scope, weather, offset) in [
             (
                 "previous-succeeded",
@@ -1911,7 +1912,7 @@ mod tests {
                     weather_mode: weather,
                     footwear_requirement: None,
                 },
-                started_at: now + Duration::seconds(offset),
+                started_at: now + SignedDuration::from_secs(offset),
                 finished_at: (status == GenerationStatus::Succeeded).then_some(now),
                 error_code: None,
             };
@@ -1955,7 +1956,7 @@ mod tests {
                 footwear_requirement: None,
             },
             generated_at: now,
-            expires_at: now + Duration::hours(6),
+            expires_at: now + SignedDuration::from_hours(6),
             freshness: Freshness::Ready,
             stale_reasons: Vec::new(),
             weather: None,
@@ -1977,7 +1978,9 @@ mod tests {
         for (date, signatures) in [
             (date, signatures.clone()),
             (
-                (now - Duration::days(1)).date_naive().to_string(),
+                (now - SignedDuration::from_hours(24))
+                    .utc_date()
+                    .to_string(),
                 BTreeMap::from([("example-0000", "already-stale-signature")]),
             ),
         ] {
@@ -2118,9 +2121,9 @@ mod tests {
             .await
             .unwrap();
         }
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let basis = GenerationBasis {
-            date: now.date_naive().to_string(),
+            date: now.utc_date().to_string(),
             timezone: "UTC".into(),
             config_hash: "example-config".into(),
             items: items.clone(),
@@ -2142,7 +2145,7 @@ mod tests {
                     generation_id: generation.id.clone(),
                     inputs: inputs.clone(),
                     generated_at: now,
-                    expires_at: now + Duration::hours(6),
+                    expires_at: now + SignedDuration::from_hours(6),
                     freshness: Freshness::Ready,
                     stale_reasons: Vec::new(),
                     weather: None,
@@ -2313,10 +2316,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(today_operations_before, today_operations_after);
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let today = store
             .today(
-                &now.date_naive().to_string(),
+                &now.utc_date().to_string(),
                 "UTC",
                 "example-config",
                 now,
@@ -2338,7 +2341,7 @@ mod tests {
                         footwear_requirement: None,
                     },
                     GenerationBasis {
-                        date: now.date_naive().to_string(),
+                        date: now.utc_date().to_string(),
                         timezone: "UTC".into(),
                         config_hash: "example-config".into(),
                         items: items.clone(),
@@ -2499,8 +2502,8 @@ mod tests {
                 "previous-unrecoverable-source-hash".into()
             )
         );
-        let now = Utc::now();
-        let date = now.date_naive().to_string();
+        let now = UtcTimestamp::now();
+        let date = now.utc_date().to_string();
         let current = store
             .today(&date, "UTC", "example-config", now, None)
             .await
@@ -2514,7 +2517,9 @@ mod tests {
         );
         let stale = store
             .today(
-                &(now - Duration::days(1)).date_naive().to_string(),
+                &(now - SignedDuration::from_hours(24))
+                    .utc_date()
+                    .to_string(),
                 "UTC",
                 "example-config",
                 now,
@@ -2703,8 +2708,8 @@ mod tests {
         assert_eq!((active, archived), (1000, 4250));
         let mut tx = store.pool.begin().await.unwrap();
         for day in 0..365 {
-            let started_at = Utc::now() - Duration::days(day);
-            let date = started_at.date_naive().to_string();
+            let started_at = UtcTimestamp::now() - SignedDuration::from_hours(day * 24);
+            let date = started_at.utc_date().to_string();
             let basis = GenerationBasis {
                 date: date.clone(),
                 timezone: "UTC".into(),
@@ -2726,7 +2731,7 @@ mod tests {
                 generation_id: generation.id.clone(),
                 inputs: TodayRequest::default(),
                 generated_at: started_at,
-                expires_at: started_at + Duration::hours(6),
+                expires_at: started_at + SignedDuration::from_hours(6),
                 freshness: Freshness::Ready,
                 stale_reasons: Vec::new(),
                 weather: None,
@@ -2797,7 +2802,7 @@ mod tests {
             (
                 "complete current live image records",
                 sqlx::query(crate::store::LIVE_IMAGE_ITEMS_SQL)
-                    .bind(Utc::now().date_naive().to_string()),
+                    .bind(UtcTimestamp::now().utc_date().to_string()),
             ),
             ("aggregate counts", sqlx::query(COUNTS_SQL)),
             ("item by ID", sqlx::query(ITEM_SQL).bind("example-4300")),
@@ -2814,7 +2819,7 @@ mod tests {
             (
                 "current daily attempt",
                 sqlx::query(CURRENT_GENERATION_SQL)
-                    .bind(Utc::now().date_naive().to_string())
+                    .bind(UtcTimestamp::now().utc_date().to_string())
                     .bind("UTC"),
             ),
             (
@@ -2823,7 +2828,7 @@ mod tests {
             ),
             (
                 "daily result",
-                sqlx::query(TODAY_RESULT_SQL).bind(Utc::now().date_naive().to_string()),
+                sqlx::query(TODAY_RESULT_SQL).bind(UtcTimestamp::now().utc_date().to_string()),
             ),
             ("startup interruption", sqlx::query(RUNNING_GENERATIONS_SQL)),
             ("catalog state", sqlx::query(STATE_SQL)),
@@ -2896,7 +2901,7 @@ mod tests {
                 sqlx::query(crate::store::MIGRATION_REWRITE_RESULT_SQL)
                     .bind(result_body)
                     .bind(result_signatures)
-                    .bind(Utc::now().date_naive().to_string()),
+                    .bind(UtcTimestamp::now().utc_date().to_string()),
             ),
             (
                 "condition migration pending marker",
@@ -3250,8 +3255,8 @@ mod tests {
             )
             .await
             .unwrap();
-        let now = Utc::now();
-        let date = now.date_naive().to_string();
+        let now = UtcTimestamp::now();
+        let date = now.utc_date().to_string();
         let inputs = TodayRequest {
             occasion: Occasion::Everyday,
             weather_mode: WeatherMode::Ignored,
@@ -3279,7 +3284,7 @@ mod tests {
                     generation_id: generation.id.clone(),
                     inputs,
                     generated_at: now,
-                    expires_at: now + Duration::hours(6),
+                    expires_at: now + SignedDuration::from_hours(6),
                     freshness: Freshness::Ready,
                     stale_reasons: Vec::new(),
                     weather: None,

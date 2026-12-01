@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
+use crate::clock::UtcTimestamp;
+use jiff::SignedDuration;
 use sqlx::{Row, SqliteConnection};
 
 use crate::models::{CatalogItem, digest};
@@ -259,7 +260,7 @@ async fn close_coverage(
 async fn persist_coverage(
     conn: &mut SqliteConnection,
     runtime: &mut Engine,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<()> {
     if !runtime.health(now).absence_coverage_healthy {
         if runtime.coverage_progress.is_some() {
@@ -277,7 +278,7 @@ async fn persist_coverage(
         // A healthy stream can contain thousands of reads per second. Only this
         // watermark is checkpointed, at most once per minute, without changing
         // the garment revision. A crash loses confidence after that checkpoint.
-        if now.signed_duration_since(progress.checkpoint_at) >= Duration::minutes(1) {
+        if now.duration_since(progress.checkpoint_at) >= SignedDuration::from_mins(1) {
             let result = sqlx::query(CHECKPOINT_COVERAGE)
                 .bind(now.to_rfc3339())
                 .bind(progress.interval.id)
@@ -414,7 +415,7 @@ async fn inventory(conn: &mut SqliteConnection) -> Result<BTreeMap<String, Inven
 async fn load(
     conn: &mut SqliteConnection,
     runtime: &mut Engine,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
     force: bool,
 ) -> Result<()> {
     let row = sqlx::query(STATE).fetch_one(&mut *conn).await?;
@@ -547,7 +548,7 @@ struct EventContext<'a> {
     actor: &'a str,
     automatic: bool,
     configuration_version: i64,
-    at: DateTime<Utc>,
+    at: UtcTimestamp,
 }
 async fn event(
     conn: &mut SqliteConnection,
@@ -631,7 +632,7 @@ fn new_unit(
     catalog_id: String,
     ordinal: u32,
     archived: bool,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> StoredUnit {
     StoredUnit {
         unit: PhysicalUnit {
@@ -666,7 +667,7 @@ fn new_unit(
 /// Metadata changes never allocate/renumber units; decreases require retirement.
 pub async fn reconcile_catalog(
     conn: &mut SqliteConnection,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<ReconcileResult> {
     let rows = paged(conn, CATALOG, "id").await?;
     let mut records = inventory(conn).await?;
@@ -870,7 +871,7 @@ pub async fn reconcile_catalog(
 }
 
 impl Store {
-    pub async fn open_simulator(now: DateTime<Utc>) -> crate::store::Result<Self> {
+    pub async fn open_simulator(now: UtcTimestamp) -> crate::store::Result<Self> {
         let store = Self::open(":memory:").await?;
         {
             let mut runtime = store.tracking.lock().await;
@@ -882,12 +883,12 @@ impl Store {
             .map_err(crate::store::StoreError::from)?;
         Ok(store)
     }
-    pub async fn tracking_startup(&self, now: DateTime<Utc>) -> Result<()> {
+    pub async fn tracking_startup(&self, now: UtcTimestamp) -> Result<()> {
         self.tracking_startup_clocked(move || now).await
     }
     pub async fn tracking_startup_clocked(
         &self,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<()> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -921,12 +922,12 @@ impl Store {
         runtime.reset_evidence(now);
         Ok(())
     }
-    pub async fn tracking_snapshot(&self, now: DateTime<Utc>) -> Result<TrackingSnapshot> {
+    pub async fn tracking_snapshot(&self, now: UtcTimestamp) -> Result<TrackingSnapshot> {
         self.tracking_snapshot_clocked(move || now).await
     }
     pub async fn tracking_snapshot_clocked(
         &self,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<TrackingSnapshot> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -938,14 +939,14 @@ impl Store {
     pub async fn tracking_ingest(
         &self,
         batch: ObservationBatch,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<IngestResult> {
         self.tracking_ingest_clocked(batch, move || now).await
     }
     pub async fn tracking_ingest_clocked(
         &self,
         batch: ObservationBatch,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<IngestResult> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -975,12 +976,12 @@ impl Store {
             candidate_changes: candidates,
         })
     }
-    pub async fn tracking_tick(&self, now: DateTime<Utc>) -> Result<IngestResult> {
+    pub async fn tracking_tick(&self, now: UtcTimestamp) -> Result<IngestResult> {
         self.tracking_tick_clocked(move || now).await
     }
     pub async fn tracking_tick_clocked(
         &self,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<IngestResult> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -1004,7 +1005,7 @@ impl Store {
         conn: &mut SqliteConnection,
         next: &mut Engine,
         changes: Changes,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<()> {
         persist_coverage(conn, next, now).await?;
         if changes.units.is_empty() && !changes.sessions_changed {
@@ -1106,7 +1107,7 @@ impl Store {
             next_before,
         })
     }
-    pub async fn tracking_availability(&self, _now: DateTime<Utc>) -> Result<Availability> {
+    pub async fn tracking_availability(&self, _now: UtcTimestamp) -> Result<Availability> {
         let mut tx = self.pool.begin().await?;
         let result = availability(&mut tx).await?;
         tx.commit().await?;
@@ -1114,13 +1115,13 @@ impl Store {
     }
     pub async fn tracking_runtime_config(
         &self,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<(i64, TrackingConfig)> {
         self.tracking_runtime_config_clocked(move || now).await
     }
     pub async fn tracking_runtime_config_clocked(
         &self,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<(i64, TrackingConfig)> {
         let mut runtime = self.tracking.lock().await;
         let mut conn = self.pool.acquire().await?;
@@ -1139,7 +1140,7 @@ impl Store {
         key: &str,
         expected_revision: i64,
         command: TrackingCommand,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<CommandResult> {
         self.tracking_command_clocked(actor, key, expected_revision, command, move || now)
             .await
@@ -1150,7 +1151,7 @@ impl Store {
         key: &str,
         expected_revision: i64,
         command: TrackingCommand,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<CommandResult> {
         if !text(actor, 200) || !text(key, 200) {
             return Err(invalid("invalid_operation", "idempotency_key"));
@@ -1531,7 +1532,7 @@ impl Store {
                     state: EnrollmentState::Active,
                     capture_version: 1,
                     capture_started_at: now,
-                    expires_at: now + Duration::seconds(i64::from(ttl_seconds)),
+                    expires_at: now + SignedDuration::from_secs(i64::from(ttl_seconds)),
                     borrow_state: if borrow {
                         BorrowState::PauseRequested
                     } else {
@@ -1581,7 +1582,7 @@ impl Store {
                 )?;
                 let session = next.sessions.get_mut(&id).ok_or(TrackingError::NotFound)?;
                 session.state = EnrollmentState::Active;
-                session.expires_at = now + Duration::seconds(i64::from(ttl_seconds));
+                session.expires_at = now + SignedDuration::from_secs(i64::from(ttl_seconds));
                 if session.borrow_state == BorrowState::Restored {
                     session.borrow_state = BorrowState::PauseRequested;
                 }
@@ -1882,12 +1883,12 @@ impl Store {
         *runtime = next;
         Ok(response)
     }
-    pub async fn tracking_export(&self, now: DateTime<Utc>) -> Result<TrackingExport> {
+    pub async fn tracking_export(&self, now: UtcTimestamp) -> Result<TrackingExport> {
         self.tracking_export_clocked(move || now).await
     }
     pub async fn tracking_export_clocked(
         &self,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<TrackingExport> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -1969,7 +1970,7 @@ impl Store {
         next: &mut Engine,
         data: TrackingExport,
         actor: &str,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<()> {
         if next.requires_reader_cleanup() {
             return Err(TrackingError::Conflict("reader_cleanup_required"));
@@ -2359,7 +2360,7 @@ impl Store {
         configuration_version: i64,
         desired_fingerprint: &str,
         observed_fingerprint: Option<&str>,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderPlan> {
         self.tracking_reader_plan_clocked(
             reader_id,
@@ -2376,7 +2377,7 @@ impl Store {
         configuration_version: i64,
         desired_fingerprint: &str,
         observed_fingerprint: Option<&str>,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderPlan> {
         if !fingerprint(desired_fingerprint)
             || observed_fingerprint.is_some_and(|f| !fingerprint(f))
@@ -2498,7 +2499,7 @@ impl Store {
         reader_id: &ReaderId,
         configuration_version: i64,
         fingerprint: &str,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderOperation> {
         self.tracking_reader_applied_clocked(
             reader_id,
@@ -2513,7 +2514,7 @@ impl Store {
         reader_id: &ReaderId,
         configuration_version: i64,
         fingerprint: &str,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderOperation> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -2557,7 +2558,7 @@ impl Store {
         reader_id: &ReaderId,
         owned_rospec_id: u32,
         fingerprint: &str,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderOperation> {
         self.tracking_reader_released_clocked(reader_id, owned_rospec_id, fingerprint, move || now)
             .await
@@ -2567,7 +2568,7 @@ impl Store {
         reader_id: &ReaderId,
         owned_rospec_id: u32,
         fingerprint: &str,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderOperation> {
         let mut runtime = self.tracking.lock().await;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -2616,7 +2617,7 @@ impl Store {
         configuration_version: i64,
         current: &LlrpControlSettings,
         desired: &LlrpControlSettings,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderControlPlan> {
         self.tracking_reader_plan_control_clocked(
             reader_id,
@@ -2633,7 +2634,7 @@ impl Store {
         configuration_version: i64,
         current: &LlrpControlSettings,
         desired: &LlrpControlSettings,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderControlPlan> {
         validate_control(current)?;
         validate_control(desired)?;
@@ -2726,7 +2727,7 @@ impl Store {
         configuration_version: i64,
         observed: &LlrpControlSettings,
         restoring: bool,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderControlOperation> {
         self.tracking_reader_control_applied_clocked(
             reader_id,
@@ -2743,7 +2744,7 @@ impl Store {
         configuration_version: i64,
         observed: &LlrpControlSettings,
         restoring: bool,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderControlOperation> {
         validate_control(observed)?;
         let mut runtime = self.tracking.lock().await;
@@ -2794,7 +2795,7 @@ impl Store {
         &self,
         reader_id: &ReaderId,
         current: &LlrpControlSettings,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<ReaderControlPlan> {
         self.tracking_reader_restore_control_clocked(reader_id, current, move || now)
             .await
@@ -2803,7 +2804,7 @@ impl Store {
         &self,
         reader_id: &ReaderId,
         current: &LlrpControlSettings,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<ReaderControlPlan> {
         validate_control(current)?;
         let mut runtime = self.tracking.lock().await;
@@ -2882,7 +2883,7 @@ async fn paged(
 fn body<T: serde::de::DeserializeOwned>(row: &sqlx::sqlite::SqliteRow) -> Result<T> {
     decode(&row.try_get::<String, _>("body")?)
 }
-fn parse_time(value: &str) -> Result<DateTime<Utc>> {
+fn parse_time(value: &str) -> Result<UtcTimestamp> {
     value
         .parse()
         .map_err(|_| invalid("stored_data_invalid", "timestamp"))
@@ -2995,7 +2996,7 @@ fn validate_station_except(
 fn session_mut(
     engine: &mut Engine,
     id: SessionId,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<&mut EnrollmentSession> {
     let session = engine
         .sessions
@@ -3006,13 +3007,13 @@ fn session_mut(
     }
     Ok(session)
 }
-fn reset_capture(session: &mut EnrollmentSession, now: DateTime<Utc>) {
+fn reset_capture(session: &mut EnrollmentSession, now: UtcTimestamp) {
     session.candidates.clear();
     session.capture_overflow = false;
     session.capture_started_at = now;
     session.capture_version = session.capture_version.saturating_add(1);
 }
-fn advance_session(session: &mut EnrollmentSession, now: DateTime<Utc>) {
+fn advance_session(session: &mut EnrollmentSession, now: UtcTimestamp) {
     session.cursor += 1;
     reset_capture(session, now);
     if session.cursor == session.queue.len() {
@@ -3029,7 +3030,7 @@ fn validate_selection(
     session: &EnrollmentSession,
     version: u32,
     id: UnitId,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<()> {
     if session.state != EnrollmentState::Active || session.expires_at <= now {
         return Err(TrackingError::Conflict("enrollment_expired"));
@@ -3067,7 +3068,7 @@ async fn create_missing_units(
     conn: &mut SqliteConnection,
     id: &str,
     target: u32,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
     actor: &str,
 ) -> Result<ReconcileResult> {
     let mut records = inventory(conn).await?;
@@ -3208,7 +3209,7 @@ pub async fn availability(conn: &mut SqliteConnection) -> Result<Availability> {
 mod tests {
     use std::time::Instant;
 
-    use chrono::{DateTime, Utc};
+    use crate::clock::UtcTimestamp;
     use serde::Serialize;
     use sqlx::{Execute, QueryBuilder, Row, Sqlite};
 
@@ -3253,7 +3254,7 @@ mod tests {
 
     #[tokio::test]
     async fn actual_tracking_queries_use_native_sqlite_plans_on_active_and_archived_history() {
-        let now = DateTime::<Utc>::UNIX_EPOCH;
+        let now = UtcTimestamp::UNIX_EPOCH;
         let store = Store::open_simulator(now).await.unwrap();
         for phase in 0..2 {
             store
@@ -3391,8 +3392,8 @@ mod tests {
         sqlx::query(BUMP).fetch_one(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
         for n in 0..1_000 {
-            let start = now + chrono::Duration::seconds(n * 2);
-            let end = start + chrono::Duration::seconds(1);
+            let start = now + jiff::SignedDuration::from_secs(n * 2);
+            let end = start + jiff::SignedDuration::from_secs(1);
             sqlx::query(IMPORT_COVERAGE)
                 .bind(n + 1)
                 .bind(start.to_rfc3339())
@@ -3404,7 +3405,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let open_start = now + chrono::Duration::seconds(2_000);
+        let open_start = now + jiff::SignedDuration::from_secs(2_000);
         sqlx::query(INSERT_COVERAGE)
             .bind(open_start.to_rfc3339())
             .bind(open_start.to_rfc3339())
@@ -3426,7 +3427,7 @@ mod tests {
             state: EnrollmentState::Active,
             capture_version: 1,
             capture_started_at: now,
-            expires_at: now + chrono::Duration::seconds(600),
+            expires_at: now + jiff::SignedDuration::from_secs(600),
             borrow_state: BorrowState::NotBorrowed,
             candidates: Vec::new(),
             capture_overflow: false,
@@ -3856,7 +3857,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let now = DateTime::<Utc>::UNIX_EPOCH;
+        let now = UtcTimestamp::UNIX_EPOCH;
         let inputs = crate::models::TodayRequest {
             occasion: crate::models::Occasion::Everyday,
             weather_mode: crate::models::WeatherMode::Ignored,
@@ -3881,7 +3882,7 @@ mod tests {
             generation_id: generation.id,
             inputs,
             generated_at: now,
-            expires_at: now + chrono::Duration::days(1),
+            expires_at: now + jiff::SignedDuration::from_hours(24),
             freshness: crate::models::Freshness::Ready,
             stale_reasons: Vec::new(),
             weather: None,
@@ -3973,7 +3974,7 @@ mod tests {
         store: &Store,
         key: &str,
         command: TrackingCommand,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> CommandResult {
         let revision = store
             .tracking_snapshot(now)
@@ -3986,7 +3987,7 @@ mod tests {
             .unwrap()
     }
     fn batch(
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         sequence: u64,
         purpose: ObservationPurpose,
         capture: Option<SessionId>,
@@ -4012,7 +4013,7 @@ mod tests {
     {
         let legacy = legacy_database(Some(1)).await;
         let store = Store::open(&legacy.path).await.unwrap();
-        let now = Utc::now() + chrono::Duration::seconds(1);
+        let now = UtcTimestamp::now() + jiff::SignedDuration::from_secs(1);
         assert_eq!(store.counts().await.unwrap(), (1, 1, 0));
         assert_eq!(
             sqlx::query_scalar::<_, String>("SELECT body FROM items")
@@ -4059,7 +4060,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let capture_at = now + chrono::Duration::milliseconds(1);
+        let capture_at = now + jiff::SignedDuration::from_millis(1);
         let session = command(
             &store,
             "capture",
@@ -4075,7 +4076,7 @@ mod tests {
         .await
         .session
         .unwrap();
-        let observed = now + chrono::Duration::milliseconds(202);
+        let observed = now + jiff::SignedDuration::from_millis(202);
         store
             .tracking_ingest(
                 batch(
@@ -4086,7 +4087,7 @@ mod tests {
                     vec![TagObservation {
                         epc: identifier("0001"),
                         port_id: identifier("station"),
-                        first_seen_at: now + chrono::Duration::milliseconds(2),
+                        first_seen_at: now + jiff::SignedDuration::from_millis(2),
                         last_seen_at: observed,
                         read_count: 3,
                         tid: None,
@@ -4115,14 +4116,14 @@ mod tests {
         store.close().await;
         let reopened = Store::open(&legacy.path).await.unwrap();
         let restored = reopened
-            .tracking_snapshot(observed + chrono::Duration::seconds(1))
+            .tracking_snapshot(observed + jiff::SignedDuration::from_secs(1))
             .await
             .unwrap();
         assert_eq!(restored.units[0].id, unit);
         assert_eq!(restored.units[0].status, UnitStatus::CleanReady);
         assert!(!restored.health.absence_coverage_healthy);
         let exported = reopened
-            .tracking_export(observed + chrono::Duration::seconds(1))
+            .tracking_export(observed + jiff::SignedDuration::from_secs(1))
             .await
             .unwrap();
         assert_eq!(exported.units[0].epc, Some(identifier("0001")));
@@ -4150,7 +4151,7 @@ mod tests {
      {
         let legacy = legacy_database(None).await;
         let store = Store::open(&legacy.path).await.unwrap();
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let before = store.tracking_snapshot(now).await.unwrap();
         assert!(before.units.is_empty());
         assert_eq!(before.inventory[0].catalog_quantity, None);
@@ -4198,7 +4199,7 @@ mod tests {
     async fn borrowed_capture_and_pending_reader_claims_recover_after_a_real_database_restart() {
         let legacy = legacy_database(Some(1)).await;
         let store = Store::open(&legacy.path).await.unwrap();
-        let now = Utc::now() + chrono::Duration::seconds(1);
+        let now = UtcTimestamp::now() + jiff::SignedDuration::from_secs(1);
         command(
             &store,
             "configure",
@@ -4276,7 +4277,7 @@ mod tests {
             .unwrap();
         store.close().await;
         let reopened = Store::open(&legacy.path).await.unwrap();
-        let read_at = now + chrono::Duration::seconds(1);
+        let read_at = now + jiff::SignedDuration::from_secs(1);
         let after = reopened.tracking_snapshot(read_at).await.unwrap();
         assert_eq!(after.units[0].id, unit);
         let session = &after.sessions[0];
@@ -4334,12 +4335,12 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::task::Poll;
 
-        let now = DateTime::<Utc>::UNIX_EPOCH;
+        let now = UtcTimestamp::UNIX_EPOCH;
         let store = Store::open_simulator(now).await.unwrap();
         let sampled = AtomicBool::new(false);
         let mut admitted_tick = std::pin::pin!(store.tracking_tick_clocked(|| {
             sampled.store(true, Ordering::SeqCst);
-            now + chrono::Duration::seconds(2)
+            now + jiff::SignedDuration::from_secs(2)
         }));
         let mut runtime = store.tracking.lock().await;
         poll_fn(|cx| {
@@ -4348,7 +4349,9 @@ mod tests {
         })
         .await;
         assert!(!sampled.load(Ordering::SeqCst));
-        runtime.clock(now + chrono::Duration::seconds(1)).unwrap();
+        runtime
+            .clock(now + jiff::SignedDuration::from_secs(1))
+            .unwrap();
         drop(runtime);
         admitted_tick.await.unwrap();
         assert!(sampled.load(Ordering::SeqCst));
@@ -4371,7 +4374,7 @@ mod tests {
             TrackingCommand::Tick,
             || {
                 sampled.store(true, Ordering::SeqCst);
-                now + chrono::Duration::seconds(3)
+                now + jiff::SignedDuration::from_secs(3)
             },
         ));
         poll_fn(|cx| {
@@ -4391,7 +4394,7 @@ mod tests {
         use std::future::{Future, poll_fn};
         use std::task::Poll;
 
-        let now = DateTime::<Utc>::UNIX_EPOCH;
+        let now = UtcTimestamp::UNIX_EPOCH;
         let store = Store::open_simulator(now).await.unwrap();
         store
             .sync_at(
@@ -4431,7 +4434,7 @@ mod tests {
         .await
         .session
         .unwrap();
-        let after_expiry = now + chrono::Duration::seconds(61);
+        let after_expiry = now + jiff::SignedDuration::from_secs(61);
         let mut changed_item = fixture(1);
         changed_item.quantity = Some(2);
         let connection = store.pool.acquire().await.unwrap();
@@ -4498,7 +4501,7 @@ mod tests {
                 .collect(),
         );
         previous.run(&pool).await.unwrap();
-        let now = DateTime::<Utc>::UNIX_EPOCH;
+        let now = UtcTimestamp::UNIX_EPOCH;
         let mut unit = new_unit(UnitId::new(), legacy.item.id.clone(), 1, false, now);
         unit.unit.installation.state = InstallationState::Queued;
         unit.unit.last_event_id = Some(1);
@@ -4548,7 +4551,7 @@ mod tests {
                 .await
                 .unwrap();
         assert!(!names.iter().any(|name| name == "installation_state"));
-        let view = store.tracking_snapshot(Utc::now()).await.unwrap();
+        let view = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
         assert_eq!(view.units[0].installation.state, InstallationState::Queued);
         assert_eq!(
             serde_json::to_string(&view.units[0].installation.state).unwrap(),
@@ -4562,7 +4565,7 @@ mod tests {
             persisted, old_history,
             "migration must not rewrite historical evidence"
         );
-        let export = store.tracking_export(Utc::now()).await.unwrap();
+        let export = store.tracking_export(UtcTimestamp::now()).await.unwrap();
         let old_export: String = sqlx::query_scalar("SELECT json_remove(?,'$.coverage')")
             .bind(encode(&export).unwrap())
             .fetch_one(&store.pool)
@@ -4582,7 +4585,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("coverage.sqlite3");
         let store = Store::open(&path).await.unwrap();
-        let now = Utc::now() + chrono::Duration::seconds(1);
+        let now = UtcTimestamp::now() + jiff::SignedDuration::from_secs(1);
         let mut config = setup_config();
         config.thresholds.warmup_ms = 100;
         config.thresholds.coverage_max_gap_ms = 1_000;
@@ -4608,7 +4611,7 @@ mod tests {
             ports: Vec::new(),
         };
         for sequence in 1..=612 {
-            let at = now + chrono::Duration::milliseconds((sequence - 1) * 100);
+            let at = now + jiff::SignedDuration::from_millis((sequence - 1) * 100);
             let mut batch = batch(
                 at,
                 sequence as u64,
@@ -4619,7 +4622,7 @@ mod tests {
             batch.readback = (sequence == 1).then(|| readback.clone());
             batch.coverage = vec![PortCoverage {
                 port_id: identifier("monitor"),
-                started_at: at - chrono::Duration::milliseconds(100),
+                started_at: at - jiff::SignedDuration::from_millis(100),
                 ended_at: at,
                 proof: CoverageProof::VerifiedInventory,
             }];
@@ -4631,15 +4634,18 @@ mod tests {
             .unwrap()
             .intervals
             .remove(0);
-        assert_eq!(open.started_at, now + chrono::Duration::milliseconds(100));
+        assert_eq!(
+            open.started_at,
+            now + jiff::SignedDuration::from_millis(100)
+        );
         assert_eq!(
             open.verified_through,
-            now + chrono::Duration::milliseconds(60_100)
+            now + jiff::SignedDuration::from_millis(60_100)
         );
         assert_eq!(open.ended_at, None);
         assert_eq!(
             store
-                .tracking_snapshot(now + chrono::Duration::seconds(62))
+                .tracking_snapshot(now + jiff::SignedDuration::from_secs(62))
                 .await
                 .unwrap()
                 .tracking_revision,
@@ -4657,7 +4663,7 @@ mod tests {
         assert_eq!(closed.end_reason, Some(CoverageEndReason::Restart));
         assert!(
             !reopened
-                .tracking_snapshot(now + chrono::Duration::seconds(62))
+                .tracking_snapshot(now + jiff::SignedDuration::from_secs(62))
                 .await
                 .unwrap()
                 .health
@@ -4665,7 +4671,7 @@ mod tests {
         );
         assert_eq!(
             reopened
-                .tracking_snapshot(now + chrono::Duration::seconds(62))
+                .tracking_snapshot(now + jiff::SignedDuration::from_secs(62))
                 .await
                 .unwrap()
                 .tracking_revision,
@@ -4700,7 +4706,7 @@ mod tests {
         let TrackingCommand::Import { data } = import.clone() else {
             panic!("released import fixture");
         };
-        let now = data.exported_at + chrono::Duration::seconds(1);
+        let now = data.exported_at + jiff::SignedDuration::from_secs(1);
         let store = Store::open_simulator(now).await.unwrap();
         store
             .sync_at(
@@ -4809,7 +4815,7 @@ mod tests {
             "../../tests/fixtures/tracking-042-activation/backup.json"
         ))
         .unwrap();
-        let now = backup.exported_at + chrono::Duration::seconds(1);
+        let now = backup.exported_at + jiff::SignedDuration::from_secs(1);
         let mut items: Vec<CatalogItem> =
             serde_json::from_str(include_str!("../../config/catalog.example.json")).unwrap();
         items.truncate(1);

@@ -1,4 +1,4 @@
-use chrono::{Duration, Utc};
+use closet::clock::UtcTimestamp;
 use closet::{
     fence::{
         FenceAcquire, FencePrepare, FenceResolve, FenceToken, FenceUpload, ManagedImage,
@@ -10,6 +10,7 @@ use closet::{
     },
     store::{GenerationBasis, Store},
 };
+use jiff::SignedDuration;
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 fn items() -> Vec<CatalogItem> {
     parse_catalog(include_bytes!("fixtures/catalog-crop.json"))
@@ -279,8 +280,8 @@ async fn active_aliases_and_current_saved_today_archived_records_are_live_refere
         .sync(request(catalog.clone()), Some(0), "owner", Some("initial"))
         .await
         .unwrap();
-    let now = Utc::now();
-    let date = now.date_naive().to_string();
+    let now = UtcTimestamp::now();
+    let date = now.utc_date().to_string();
     let basis = GenerationBasis {
         date: date.clone(),
         timezone: "UTC".into(),
@@ -299,7 +300,7 @@ async fn active_aliases_and_current_saved_today_archived_records_are_live_refere
                 generation_id: generation.id.clone(),
                 inputs: generation.inputs,
                 generated_at: now,
-                expires_at: now + Duration::hours(1),
+                expires_at: now + SignedDuration::from_hours(1),
                 freshness: Freshness::Ready,
                 stale_reasons: Vec::new(),
                 weather: None,

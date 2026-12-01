@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Duration, Utc};
+use closet::clock::UtcTimestamp;
 use closet::{
     api,
     clock::Clock,
@@ -8,21 +8,22 @@ use closet::{
     store::Store,
     tracking::models::*,
 };
+use jiff::SignedDuration;
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 
 const OWNER: &str = "example-owner-credential-for-tracking-tests";
 const INTEGRATION: &str = "example-integration-credential-for-tracking-tests";
 
-struct TestClock(Mutex<DateTime<Utc>>);
+struct TestClock(Mutex<UtcTimestamp>);
 impl Clock for TestClock {
-    fn now(&self) -> DateTime<Utc> {
+    fn now(&self) -> UtcTimestamp {
         *self.0.lock().unwrap()
     }
 }
 impl TestClock {
     fn advance(&self) {
-        *self.0.lock().unwrap() += Duration::milliseconds(10);
+        *self.0.lock().unwrap() += SignedDuration::from_millis(10);
     }
 }
 struct App {
@@ -40,7 +41,9 @@ impl App {
         let store = Store::open(directory.path().join("closet.sqlite3"))
             .await
             .unwrap();
-        let clock = Arc::new(TestClock(Mutex::new(Utc::now() + Duration::seconds(1))));
+        let clock = Arc::new(TestClock(Mutex::new(
+            UtcTimestamp::now() + SignedDuration::from_secs(1),
+        )));
         let mut items: Vec<CatalogItem> =
             serde_json::from_str(include_str!("../config/catalog.example.json")).unwrap();
         items[0].quantity = Some(2);
@@ -287,7 +290,7 @@ async fn pairing_requires_isolation_fresh_capture_and_atomic_unique_binding() {
     let observation = |epc: &str| TagObservation {
         epc: epc.parse().unwrap(),
         port_id: "example-enroll".parse().unwrap(),
-        first_seen_at: at - Duration::milliseconds(1),
+        first_seen_at: at - SignedDuration::from_millis(1),
         last_seen_at: at,
         read_count: 5,
         tid: None,
@@ -336,7 +339,7 @@ async fn pairing_requires_isolation_fresh_capture_and_atomic_unique_binding() {
     app.clock.advance();
     let at = app.clock.now();
     let mut observation = observation("00AA");
-    observation.first_seen_at = at - Duration::milliseconds(1);
+    observation.first_seen_at = at - SignedDuration::from_millis(1);
     observation.last_seen_at = at;
     app.store
         .tracking_ingest(ingest(2, vec![observation]), at)
@@ -394,7 +397,7 @@ async fn pairing_requires_isolation_fresh_capture_and_atomic_unique_binding() {
     let before = app.store.tracking_export(app.clock.now()).await.unwrap();
     app.cold_backup(&path).await;
     let restored = Store::open(&path).await.unwrap();
-    let after = restored.tracking_export(Utc::now()).await.unwrap();
+    let after = restored.tracking_export(UtcTimestamp::now()).await.unwrap();
     assert_eq!(
         serde_json::to_vec(&after.bindings).unwrap(),
         serde_json::to_vec(&before.bindings).unwrap()
@@ -408,7 +411,10 @@ async fn pairing_requires_isolation_fresh_capture_and_atomic_unique_binding() {
             .collect::<std::collections::BTreeSet<_>>(),
         before.units.iter().map(|unit| unit.unit.id).collect()
     );
-    let snapshot = restored.tracking_snapshot(Utc::now()).await.unwrap();
+    let snapshot = restored
+        .tracking_snapshot(UtcTimestamp::now())
+        .await
+        .unwrap();
     assert!(!snapshot.health.absence_coverage_healthy);
     assert!(
         snapshot
@@ -514,7 +520,7 @@ async fn today_rechecks_availability_at_publication_and_marks_saved_results_stal
     let app = App::new().await;
     app.configure().await;
     let now = app.clock.now();
-    let date = now.date_naive().to_string();
+    let date = now.utc_date().to_string();
     let basis = GenerationBasis {
         date: date.clone(),
         timezone: "UTC".into(),
@@ -530,7 +536,7 @@ async fn today_rechecks_availability_at_publication_and_marks_saved_results_stal
         generation_id: first.generation.id.clone(),
         inputs: TodayRequest::default(),
         generated_at: now,
-        expires_at: now + Duration::hours(1),
+        expires_at: now + SignedDuration::from_hours(1),
         freshness: Freshness::Ready,
         stale_reasons: Vec::new(),
         weather: None,
@@ -980,7 +986,7 @@ async fn area_presence_controls_tracking_and_survives_backup_restore() {
     let database = copy.path().join("backup.sqlite3");
     app.cold_backup(&database).await;
     let store = Store::open(&database).await.unwrap();
-    let now = Utc::now() + Duration::seconds(3);
+    let now = UtcTimestamp::now() + SignedDuration::from_secs(3);
     let restored = store.tracking_snapshot(now).await.unwrap();
     assert!(config_activity(&restored.config));
     assert!(!restored.health.absence_coverage_healthy);

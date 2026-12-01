@@ -2,8 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use crate::clock::{CalendarDate, UtcTimestamp, earliest_local_time};
+use jiff::SignedDuration;
+use jiff::{
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -29,8 +33,8 @@ const COVERAGE: &str = "SELECT id,started_at,verified_through FROM tracking_cove
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnalyticsReport {
-    pub as_of: DateTime<Utc>,
-    pub from: DateTime<Utc>,
+    pub as_of: UtcTimestamp,
+    pub from: UtcTimestamp,
     pub days: u16,
     pub timezone: String,
     pub tracking_enabled: bool,
@@ -49,7 +53,7 @@ pub struct AnalyticsReport {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WearDay {
-    pub date: NaiveDate,
+    pub date: CalendarDate,
     pub inferred_wears: u64,
     pub observed_ms: u64,
 }
@@ -62,7 +66,7 @@ pub struct AnalyticsItem {
     pub tracked_units: usize,
     pub inferred_wears: u64,
     /// Latest valid inference across retained history, not just the selected window.
-    pub last_worn_at: Option<DateTime<Utc>>,
+    pub last_worn_at: Option<UtcTimestamp>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -73,19 +77,19 @@ pub struct OverlookedUnit {
     pub item: CatalogItem,
     pub inferred_wears: u64,
     /// Latest valid inference across retained history, not just the selected window.
-    pub last_worn_at: Option<DateTime<Utc>>,
+    pub last_worn_at: Option<UtcTimestamp>,
     pub observed_ms: u64,
     pub ready_to_wear: bool,
 }
 
 #[derive(Clone, Copy)]
 struct Span {
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: UtcTimestamp,
+    end: UtcTimestamp,
 }
 
 struct DaySpan {
-    date: NaiveDate,
+    date: Date,
     span: Span,
 }
 
@@ -95,7 +99,7 @@ struct Coverage {
 }
 
 impl Coverage {
-    fn through(&self, at: DateTime<Utc>) -> u64 {
+    fn through(&self, at: UtcTimestamp) -> u64 {
         let completed = self.spans.partition_point(|span| span.end <= at);
         let before = self.cumulative_ms.get(completed).copied().unwrap_or(0);
         self.spans.get(completed).map_or(before, |span| {
@@ -106,7 +110,7 @@ impl Coverage {
         })
     }
 
-    fn between(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> u64 {
+    fn between(&self, start: UtcTimestamp, end: UtcTimestamp) -> u64 {
         if start >= end {
             0
         } else {
@@ -122,7 +126,7 @@ impl Coverage {
 struct JournalEvent {
     id: i64,
     unit_id: UnitId,
-    at: DateTime<Utc>,
+    at: UtcTimestamp,
     kind: HistoryKind,
     reason: DecisionReason,
     automatic: bool,
@@ -132,40 +136,38 @@ struct JournalEvent {
 
 struct Journal {
     units: BTreeMap<UnitId, UnitAnalytics>,
-    daily: BTreeMap<NaiveDate, u64>,
+    daily: BTreeMap<Date, u64>,
 }
 
 #[derive(Default)]
 struct UnitAnalytics {
-    state: Option<(DateTime<Utc>, StoredUnit)>,
+    state: Option<(UtcTimestamp, StoredUnit)>,
     state_is_effective: bool,
-    episode: Option<DateTime<Utc>>,
+    episode: Option<UtcTimestamp>,
     wears: u64,
-    last_worn_at: Option<DateTime<Utc>>,
+    last_worn_at: Option<UtcTimestamp>,
     observed_ms: u64,
 }
 
 impl UnitAnalytics {
     fn finish_episode(
         &mut self,
-        from: DateTime<Utc>,
-        now: DateTime<Utc>,
-        timezone: Tz,
-        daily: &mut BTreeMap<NaiveDate, u64>,
+        from: UtcTimestamp,
+        now: UtcTimestamp,
+        timezone: &TimeZone,
+        daily: &mut BTreeMap<Date, u64>,
     ) {
         if let Some(at) = self.episode.take() {
             self.last_worn_at = Some(self.last_worn_at.map_or(at, |last| last.max(at)));
             if at >= from && at <= now {
                 self.wears = self.wears.saturating_add(1);
-                let count = daily
-                    .entry(at.with_timezone(&timezone).date_naive())
-                    .or_default();
+                let count = daily.entry(at.local_date(timezone)).or_default();
                 *count = count.saturating_add(1);
             }
         }
     }
 
-    fn observe_until(&mut self, until: DateTime<Utc>, coverage: &Coverage) {
+    fn observe_until(&mut self, until: UtcTimestamp, coverage: &Coverage) {
         if let Some((start, state)) = &self.state
             && self.state_is_effective
             && observable(state)
@@ -220,7 +222,7 @@ fn automatic_wear(event: &JournalEvent) -> bool {
 }
 
 fn millis(span: Span) -> u64 {
-    u64::try_from((span.end - span.start).num_milliseconds()).unwrap_or(0)
+    u64::try_from((span.end - span.start).as_millis()).unwrap_or(0)
 }
 
 fn intersection(a: Span, b: Span) -> Option<Span> {
@@ -231,35 +233,34 @@ fn intersection(a: Span, b: Span) -> Option<Span> {
     (span.start < span.end).then_some(span)
 }
 
-fn day_start(date: NaiveDate, timezone: Tz) -> Result<DateTime<Utc>> {
+fn day_start(date: Date, timezone: &TimeZone) -> Result<UtcTimestamp> {
     // Midnight can be ambiguous, skipped, or an entire local date can be skipped.
     // Choosing the first valid local minute also gives skipped dates zero exposure.
-    let midnight = date.and_time(NaiveTime::MIN);
+    let midnight = date.to_datetime(Time::MIN);
     for minute in 0..=2_880 {
         let local = midnight
-            .checked_add_signed(Duration::minutes(minute))
-            .ok_or_else(|| invalid("invalid_analytics_window", "days"))?;
-        if let Some(at) = timezone.from_local_datetime(&local).earliest() {
-            return Ok(at.with_timezone(&Utc));
+            .checked_add(SignedDuration::from_mins(minute))
+            .map_err(|_| invalid("invalid_analytics_window", "days"))?;
+        if let Some(at) = earliest_local_time(timezone, local) {
+            return Ok(at);
         }
     }
     Err(invalid("invalid_analytics_window", "timezone"))
 }
 
-fn window(now: DateTime<Utc>, days: u16, timezone: Tz) -> Result<Vec<DaySpan>> {
+fn window(now: UtcTimestamp, days: u16, timezone: &TimeZone) -> Result<Vec<DaySpan>> {
     let first = now
-        .with_timezone(&timezone)
-        .date_naive()
-        .checked_sub_days(Days::new(u64::from(days - 1)))
-        .ok_or_else(|| invalid("invalid_analytics_window", "days"))?;
+        .local_date(timezone)
+        .checked_sub(jiff::Span::new().days(i64::from(days - 1)))
+        .map_err(|_| invalid("invalid_analytics_window", "days"))?;
     let mut result = Vec::with_capacity(usize::from(days));
     for offset in 0..days {
         let date = first
-            .checked_add_days(Days::new(u64::from(offset)))
-            .ok_or_else(|| invalid("invalid_analytics_window", "days"))?;
+            .checked_add(jiff::Span::new().days(i64::from(offset)))
+            .map_err(|_| invalid("invalid_analytics_window", "days"))?;
         let next = date
-            .succ_opt()
-            .ok_or_else(|| invalid("invalid_analytics_window", "days"))?;
+            .tomorrow()
+            .map_err(|_| invalid("invalid_analytics_window", "days"))?;
         result.push(DaySpan {
             date,
             span: Span {
@@ -273,18 +274,18 @@ fn window(now: DateTime<Utc>, days: u16, timezone: Tz) -> Result<Vec<DaySpan>> {
 
 async fn coverage(
     conn: &mut SqliteConnection,
-    from: DateTime<Utc>,
-    now: DateTime<Utc>,
+    from: UtcTimestamp,
+    now: UtcTimestamp,
 ) -> Result<Coverage> {
     let mut result: Vec<Span> = Vec::new();
     let mut after = 0_i64;
-    // SQL uses conservative whole-UTC-date bounds; chrono applies exact bounds,
+    // SQL uses conservative whole-UTC-date bounds. Instants enforce exact bounds,
     // avoiding reliance on lexical ordering of optional RFC3339 fractions.
-    let sql_from = from.date_naive().to_string();
+    let sql_from = from.utc_date().to_string();
     let sql_until = now
-        .date_naive()
-        .succ_opt()
-        .ok_or_else(|| invalid("invalid_analytics_window", "days"))?
+        .utc_date()
+        .tomorrow()
+        .map_err(|_| invalid("invalid_analytics_window", "days"))?
         .to_string();
     loop {
         let rows = sqlx::query(COVERAGE)
@@ -296,11 +297,11 @@ async fn coverage(
         let more = rows.len() == PAGE;
         for row in rows {
             after = row.try_get("id")?;
-            let start: DateTime<Utc> = row
+            let start: UtcTimestamp = row
                 .try_get::<String, _>("started_at")?
                 .parse()
                 .map_err(|_| invalid("invalid_tracking_coverage", "started_at"))?;
-            let end: DateTime<Utc> = row
+            let end: UtcTimestamp = row
                 .try_get::<String, _>("verified_through")?
                 .parse()
                 .map_err(|_| invalid("invalid_tracking_coverage", "verified_through"))?;
@@ -361,10 +362,7 @@ impl JournalEffects {
     }
 }
 
-async fn journal_effects(
-    conn: &mut SqliteConnection,
-    now: DateTime<Utc>,
-) -> Result<JournalEffects> {
+async fn journal_effects(conn: &mut SqliteConnection, now: UtcTimestamp) -> Result<JournalEffects> {
     let mut effects = JournalEffects::default();
     let mut pending: BTreeMap<UnitId, (String, i64)> = BTreeMap::new();
     let mut before = i64::MAX;
@@ -376,7 +374,7 @@ async fn journal_effects(
         let more = rows.len() == PAGE;
         for row in rows {
             before = row.try_get("id")?;
-            let at: DateTime<Utc> = row
+            let at: UtcTimestamp = row
                 .try_get::<String, _>("at")?
                 .parse()
                 .map_err(|_| invalid("stored_data_invalid", "at"))?;
@@ -436,10 +434,10 @@ async fn journal_effects(
 
 async fn journal(
     conn: &mut SqliteConnection,
-    from: DateTime<Utc>,
-    now: DateTime<Utc>,
+    from: UtcTimestamp,
+    now: UtcTimestamp,
     coverage: &Coverage,
-    timezone: Tz,
+    timezone: &TimeZone,
 ) -> Result<Journal> {
     let effects = journal_effects(conn, now).await?;
     let mut units: BTreeMap<UnitId, UnitAnalytics> = BTreeMap::new();
@@ -516,8 +514,8 @@ impl Store {
         &self,
         days: u16,
         pick_seed: u64,
-        timezone: Tz,
-        clock: impl FnOnce() -> DateTime<Utc> + Send,
+        timezone: TimeZone,
+        clock: impl FnOnce() -> UtcTimestamp + Send,
     ) -> Result<AnalyticsReport> {
         if !matches!(days, 30 | 90 | 365) {
             return Err(invalid("invalid_analytics_window", "days"));
@@ -527,13 +525,13 @@ impl Store {
         let config: String = sqlx::query_scalar(STATE).fetch_one(&mut *tx).await?;
         let tracking_enabled = serde_json::from_str::<TrackingConfig>(&config)?.enabled();
         let now = clock();
-        let day_spans = window(now, days, timezone)?;
+        let day_spans = window(now, days, &timezone)?;
         let from = day_spans
             .first()
             .map(|day| day.span.start)
             .ok_or_else(|| invalid("invalid_analytics_window", "days"))?;
         let coverage = coverage(&mut tx, from, now).await?;
-        let journal = journal(&mut tx, from, now, &coverage, timezone).await?;
+        let journal = journal(&mut tx, from, now, &coverage, &timezone).await?;
         let mut catalog: BTreeMap<String, AnalyticsItem> = BTreeMap::new();
         let mut cursor = String::new();
         loop {
@@ -563,7 +561,7 @@ impl Store {
         let daily: Vec<WearDay> = day_spans
             .iter()
             .map(|day| WearDay {
-                date: day.date,
+                date: day.date.into(),
                 inferred_wears: journal.daily.get(&day.date).copied().unwrap_or(0),
                 observed_ms: coverage.between(day.span.start, day.span.end),
             })
@@ -655,7 +653,10 @@ impl Store {
             as_of: now,
             from,
             days,
-            timezone: timezone.to_string(),
+            timezone: timezone
+                .iana_name()
+                .ok_or_else(|| invalid("invalid_analytics_window", "timezone"))?
+                .into(),
             tracking_enabled,
             healthy_observation_ms: coverage.total(),
             minimum_observation_ms: MINIMUM_OBSERVATION_MS,

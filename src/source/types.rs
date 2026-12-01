@@ -854,5 +854,5 @@ pub struct Fitting {
     pub legacy_api_purchase_source: Option<NfcText>,
     pub stylist: Option<NfcText>,
     pub deck_url: Option<HttpsUrl>,
-    pub fitting_date: Option<chrono::NaiveDate>,
+    pub fitting_date: Option<crate::clock::CalendarDate>,
 }

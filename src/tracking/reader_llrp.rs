@@ -5,7 +5,7 @@
 //! antenna connectivity and TCP-only transport. A completed, duration-controlled
 //! single-port AISpec can prove that port's interval; a keepalive cannot.
 
-use chrono::{DateTime, Utc};
+use crate::clock::UtcTimestamp;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -170,11 +170,11 @@ fn be64(bytes: &[u8], offset: usize) -> Result<u64, ReaderError> {
             .map_err(|_| ReaderError::Protocol)?,
     ))
 }
-fn timestamp(bytes: &[u8]) -> Result<DateTime<Utc>, ReaderError> {
-    DateTime::from_timestamp_micros(
+fn timestamp(bytes: &[u8]) -> Result<UtcTimestamp, ReaderError> {
+    UtcTimestamp::from_microsecond(
         i64::try_from(be64(bytes, 0)?).map_err(|_| ReaderError::Protocol)?,
     )
-    .ok_or(ReaderError::Protocol)
+    .map_err(|_| ReaderError::Protocol)
 }
 fn successful(message: &Message) -> Result<(), ReaderError> {
     let payload = if message.kind == 1023 {
@@ -274,17 +274,17 @@ struct CycleDecoder {
     ports: Vec<ScanPort>,
     session: Uuid,
     sequence: u64,
-    armed_after: DateTime<Utc>,
-    started: Option<DateTime<Utc>>,
+    armed_after: UtcTimestamp,
+    started: Option<UtcTimestamp>,
     next_spec: usize,
-    interval_start: Option<DateTime<Utc>>,
+    interval_start: Option<UtcTimestamp>,
     connected: BTreeSet<u16>,
     failed: bool,
     ended: bool,
     data_source: DataSource,
-    latest_reads: BTreeMap<(PortId, Epc), DateTime<Utc>>,
-    last_event_at: Option<DateTime<Utc>>,
-    envelope_at: Option<DateTime<Utc>>,
+    latest_reads: BTreeMap<(PortId, Epc), UtcTimestamp>,
+    last_event_at: Option<UtcTimestamp>,
+    envelope_at: Option<UtcTimestamp>,
     time_basis: ReaderTimeBasis,
 }
 
@@ -300,7 +300,7 @@ impl LlrpReplay {
         reader: ReaderId,
         ports: &[PortConfig],
         owned_rospec_id: u32,
-        reader_fence: DateTime<Utc>,
+        reader_fence: UtcTimestamp,
         connected: BTreeSet<u16>,
         session: Uuid,
     ) -> Result<Self, ReaderError> {
@@ -348,7 +348,7 @@ impl LlrpReplay {
     pub fn push(
         &mut self,
         bytes: &[u8],
-        received_at: DateTime<Utc>,
+        received_at: UtcTimestamp,
     ) -> Result<Vec<ObservationBatch>, ReaderError> {
         let mut batches = Vec::new();
         for message in self.framer.push(bytes)? {
@@ -366,7 +366,7 @@ impl LlrpReplay {
     }
 }
 impl CycleDecoder {
-    fn batch(&mut self, at: DateTime<Utc>) -> Result<ObservationBatch, ReaderError> {
+    fn batch(&mut self, at: UtcTimestamp) -> Result<ObservationBatch, ReaderError> {
         self.sequence = self.sequence.checked_add(1).ok_or(ReaderError::Protocol)?;
         let last = self
             .last_event_at
@@ -390,7 +390,7 @@ impl CycleDecoder {
             readback: None,
         })
     }
-    fn arm(&mut self, after: DateTime<Utc>) {
+    fn arm(&mut self, after: UtcTimestamp) {
         self.armed_after = after;
         self.started = None;
         self.interval_start = None;
@@ -402,7 +402,7 @@ impl CycleDecoder {
     fn event(
         &mut self,
         message: &Message,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<Option<ObservationBatch>, ReaderError> {
         let outer = parameters(&message.body)?;
         let data = outer
@@ -418,8 +418,8 @@ impl CycleDecoder {
                 .body,
         )?;
         if at < self.armed_after
-            || at > now + chrono::Duration::seconds(2)
-            || now - at > chrono::Duration::seconds(60)
+            || at > now + jiff::SignedDuration::from_secs(2)
+            || now - at > jiff::SignedDuration::from_secs(60)
         {
             return Ok(None);
         }
@@ -473,7 +473,7 @@ impl CycleDecoder {
                         .get(self.next_spec)
                         .ok_or(ReaderError::Protocol)?;
                     let start = self.interval_start.ok_or(ReaderError::Protocol)?;
-                    if at.signed_duration_since(start).num_milliseconds() < i64::from(port.dwell) {
+                    if at.duration_since(start).as_millis() < i128::from(port.dwell) {
                         return Err(ReaderError::Protocol);
                     }
                     let proof = if self.connected.contains(&port.config.antenna) {
@@ -537,7 +537,7 @@ impl CycleDecoder {
     fn reports(
         &mut self,
         message: &Message,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<Option<ObservationBatch>, ReaderError> {
         let Some(started) = self.started else {
             return Ok(None);
@@ -576,8 +576,8 @@ impl CycleDecoder {
             let last = timestamp(field(4)?)?;
             if first < started
                 || last < first
-                || last > now + chrono::Duration::seconds(2)
-                || now - last > chrono::Duration::seconds(60)
+                || last > now + jiff::SignedDuration::from_secs(2)
+                || now - last > jiff::SignedDuration::from_secs(60)
             {
                 continue;
             }
@@ -627,8 +627,8 @@ impl CycleDecoder {
                 self.owned,
                 index,
                 epc,
-                first.timestamp_micros(),
-                last.timestamp_micros()
+                first.as_microsecond(),
+                last.as_microsecond()
             );
             batch.observations.push(TagObservation {
                 epc,
@@ -1171,7 +1171,7 @@ async fn configure_owned(
         .await?;
     Ok(fingerprint)
 }
-fn reader_event_time(message: &Message) -> Option<DateTime<Utc>> {
+fn reader_event_time(message: &Message) -> Option<UtcTimestamp> {
     if message.kind != 63 {
         return None;
     }
@@ -1185,7 +1185,7 @@ fn reader_event_time(message: &Message) -> Option<DateTime<Utc>> {
         .and_then(|time| timestamp(time.body).ok())
 }
 
-fn reader_connection_time(message: &Message) -> Option<DateTime<Utc>> {
+fn reader_connection_time(message: &Message) -> Option<UtcTimestamp> {
     let outer = parameters(&message.body).ok()?;
     let data = outer.iter().find(|p| p.kind == 246)?;
     let fields = parameters(data.body).ok()?;
@@ -1520,8 +1520,8 @@ async fn operate(
         .filter_map(reader_event_time)
         .max()
         .ok_or(ReaderError::Unsupported)?;
-    if barrier > clock.now() + chrono::Duration::seconds(2)
-        || clock.now() - barrier > chrono::Duration::seconds(60)
+    if barrier > clock.now() + jiff::SignedDuration::from_secs(2)
+        || clock.now() - barrier > jiff::SignedDuration::from_secs(60)
     {
         return Err(ReaderError::Protocol);
     }
@@ -1836,8 +1836,8 @@ mod tests {
         net::TcpListener,
     };
 
-    fn at(millis: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp_millis(1_800_000_000_000 + millis).unwrap()
+    fn at(millis: i64) -> UtcTimestamp {
+        UtcTimestamp::from_microsecond((1_800_000_000_000 + millis) * 1_000).unwrap()
     }
     fn scan() -> ScanPort {
         ScanPort {
@@ -1881,7 +1881,7 @@ mod tests {
     fn event(time: i64, kind: u16, body: Vec<u8>) -> Message {
         let mut data = tlv(
             128,
-            &u64::try_from(at(time).timestamp_micros())
+            &u64::try_from(at(time).as_microsecond())
                 .unwrap()
                 .to_be_bytes(),
         )
@@ -1921,13 +1921,13 @@ mod tests {
         report.extend(tv(1, &1u16.to_be_bytes()));
         report.extend(tv(
             2,
-            &u64::try_from(at(first).timestamp_micros())
+            &u64::try_from(at(first).as_microsecond())
                 .unwrap()
                 .to_be_bytes(),
         ));
         report.extend(tv(
             4,
-            &u64::try_from(at(last).timestamp_micros())
+            &u64::try_from(at(last).as_microsecond())
                 .unwrap()
                 .to_be_bytes(),
         ));
@@ -2300,7 +2300,7 @@ mod tests {
     }
     async fn fixture_reader(
         listener: tokio::net::TcpListener,
-        first_clock_skew: chrono::Duration,
+        first_clock_skew: jiff::SignedDuration,
         expected_connections: usize,
         seed: Option<PeerSeed>,
         mut scans: Option<PeerScanControl>,
@@ -2322,17 +2322,15 @@ mod tests {
             };
             connections += 1;
             let mut completed_scans = 0;
-            let time = Utc::now()
+            let time = UtcTimestamp::now()
                 + if connections == 1 {
                     first_clock_skew
                 } else {
-                    chrono::Duration::zero()
+                    jiff::SignedDuration::ZERO
                 };
             let mut data = tlv(
                 128,
-                &u64::try_from(time.timestamp_micros())
-                    .unwrap()
-                    .to_be_bytes(),
+                &u64::try_from(time.as_microsecond()).unwrap().to_be_bytes(),
             )
             .unwrap();
             data.extend(tlv(256, &0u16.to_be_bytes()).unwrap());
@@ -2341,7 +2339,8 @@ mod tests {
                 .await
                 .unwrap();
             if connections == 2 {
-                let stale = (Utc::now() - chrono::Duration::seconds(10)).timestamp_millis()
+                let stale = (UtcTimestamp::now() - jiff::SignedDuration::from_secs(10))
+                    .as_millisecond()
                     - 1_800_000_000_000;
                 let old = report(stale, stale, &[0, 0, 17, 34]);
                 connection.send(old.kind, old.id, old.body).await.unwrap();
@@ -2438,15 +2437,15 @@ mod tests {
                         let offset = if connections == 1 {
                             first_clock_skew
                         } else {
-                            chrono::Duration::zero()
+                            jiff::SignedDuration::ZERO
                         };
-                        let started = Utc::now() + offset;
+                        let started = UtcTimestamp::now() + offset;
                         let mut ro = vec![0];
                         ro.extend(1001u32.to_be_bytes());
                         ro.extend(0u32.to_be_bytes());
                         let mut data = tlv(
                             128,
-                            &u64::try_from(started.timestamp_micros())
+                            &u64::try_from(started.as_microsecond())
                                 .unwrap()
                                 .to_be_bytes(),
                         )
@@ -2457,13 +2456,13 @@ mod tests {
                             .await
                             .unwrap();
                         tokio::time::sleep(Duration::from_millis(255)).await;
-                        let ended = Utc::now() + offset;
+                        let ended = UtcTimestamp::now() + offset;
                         if connections >= 2
                             && let Some(control) = &mut scans
                         {
                             if control.fresh_tag {
-                                let first = started.timestamp_millis() + 2 - 1_800_000_000_000;
-                                let last = ended.timestamp_millis() - 1_800_000_000_000;
+                                let first = started.as_millisecond() + 2 - 1_800_000_000_000;
+                                let last = ended.as_millisecond() - 1_800_000_000_000;
                                 let tag = report(first, last, &[0, 0, 17, 34]);
                                 connection.send(tag.kind, tag.id, tag.body).await.unwrap();
                             }
@@ -2484,9 +2483,7 @@ mod tests {
                         ai.extend(1u16.to_be_bytes());
                         let mut data = tlv(
                             128,
-                            &u64::try_from(ended.timestamp_micros())
-                                .unwrap()
-                                .to_be_bytes(),
+                            &u64::try_from(ended.as_microsecond()).unwrap().to_be_bytes(),
                         )
                         .unwrap();
                         data.extend(tlv(254, &ai).unwrap());
@@ -2498,9 +2495,7 @@ mod tests {
                         ro[0] = 1;
                         let mut data = tlv(
                             128,
-                            &u64::try_from(ended.timestamp_micros())
-                                .unwrap()
-                                .to_be_bytes(),
+                            &u64::try_from(ended.as_microsecond()).unwrap().to_be_bytes(),
                         )
                         .unwrap();
                         data.extend(tlv(249, &ro).unwrap());
@@ -2535,7 +2530,7 @@ mod tests {
         }
     }
     async fn worker_lifecycle(
-        first_clock_skew: chrono::Duration,
+        first_clock_skew: jiff::SignedDuration,
         catalog_sync: bool,
         configuration_change: bool,
         enrollment_only: bool,
@@ -2616,19 +2611,19 @@ mod tests {
         if enrollment_only {
             config.areas.clear();
         }
-        let before = store.tracking_snapshot(Utc::now()).await.unwrap();
+        let before = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
         store
             .tracking_command(
                 "fixture",
                 "configure",
                 before.tracking_revision,
                 TrackingCommand::Configure { config },
-                Utc::now(),
+                UtcTimestamp::now(),
             )
             .await
             .unwrap();
         if enrollment_only {
-            let before = store.tracking_snapshot(Utc::now()).await.unwrap();
+            let before = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
             assert!(!before.config.enabled());
             assert!(before.config.reader_active(&reader.id));
             store
@@ -2643,7 +2638,7 @@ mod tests {
                         purpose: EnrollmentPurpose::Lookup,
                         ttl_seconds: 300,
                     },
-                    Utc::now(),
+                    UtcTimestamp::now(),
                 )
                 .await
                 .unwrap();
@@ -2657,7 +2652,7 @@ mod tests {
         let mut healthy = false;
         for _ in 0..200 {
             tokio::time::sleep(Duration::from_millis(50)).await;
-            let snapshot = store.tracking_snapshot(Utc::now()).await.unwrap();
+            let snapshot = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
             let enrollment_candidate = enrollment_only
                 && snapshot.sessions.iter().any(|session| {
                     session
@@ -2701,7 +2696,7 @@ mod tests {
             finish_scan.send(2).unwrap();
             for _ in 0..200 {
                 tokio::time::sleep(Duration::from_millis(50)).await;
-                let snapshot = store.tracking_snapshot(Utc::now()).await.unwrap();
+                let snapshot = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
                 if snapshot.health.absence_coverage_healthy {
                     healthy = true;
                     break;
@@ -2722,7 +2717,10 @@ mod tests {
         }
         let mut generation_exited = !configuration_change;
         if configuration_change && healthy {
-            let snapshot = store.tracking_snapshot_clocked(Utc::now).await.unwrap();
+            let snapshot = store
+                .tracking_snapshot_clocked(UtcTimestamp::now)
+                .await
+                .unwrap();
             let mut config = snapshot.config;
             config.ports[0].dwell_ms = Some(300);
             store
@@ -2731,7 +2729,7 @@ mod tests {
                     "new-generation",
                     snapshot.tracking_revision,
                     TrackingCommand::Configure { config },
-                    Utc::now,
+                    UtcTimestamp::now,
                 )
                 .await
                 .unwrap();
@@ -2758,7 +2756,7 @@ mod tests {
             peer.abort();
             panic!(
                 "actual worker never recovered expected evidence: {:?}",
-                store.tracking_snapshot(Utc::now()).await.unwrap()
+                store.tracking_snapshot(UtcTimestamp::now()).await.unwrap()
             );
         }
         let peer = tokio::time::timeout(Duration::from_secs(5), peer)
@@ -2784,7 +2782,7 @@ mod tests {
                 .iter()
                 .all(|kind| matches!(kind, 3 | 20 | 21 | 22 | 23 | 24 | 25))
         );
-        let after = store.tracking_snapshot(Utc::now()).await.unwrap();
+        let after = store.tracking_snapshot(UtcTimestamp::now()).await.unwrap();
         assert!(!after.health.absence_coverage_healthy);
         if enrollment_only {
             assert!(!after.config.enabled());
@@ -2818,23 +2816,23 @@ mod tests {
     }
     #[tokio::test]
     async fn real_worker_claims_program_proves_empty_scans_and_cleans_up_actual_sqlite_state() {
-        worker_lifecycle(chrono::Duration::zero(), false, false, false).await;
+        worker_lifecycle(jiff::SignedDuration::ZERO, false, false, false).await;
     }
     #[tokio::test]
     async fn real_worker_reconnects_after_accepted_future_reader_timestamps() {
-        worker_lifecycle(chrono::Duration::milliseconds(1900), false, false, false).await;
+        worker_lifecycle(jiff::SignedDuration::from_millis(1900), false, false, false).await;
     }
     #[tokio::test]
     async fn real_worker_reinspects_and_resumes_after_normal_catalog_sync() {
-        worker_lifecycle(chrono::Duration::zero(), true, false, false).await;
+        worker_lifecycle(jiff::SignedDuration::ZERO, true, false, false).await;
     }
     #[tokio::test]
     async fn real_worker_cleans_up_and_exits_its_old_configuration_generation() {
-        worker_lifecycle(chrono::Duration::zero(), false, true, false).await;
+        worker_lifecycle(jiff::SignedDuration::ZERO, false, true, false).await;
     }
     #[tokio::test]
     async fn dedicated_enrollment_reads_factory_tag_before_any_area_exists() {
-        worker_lifecycle(chrono::Duration::zero(), false, false, true).await;
+        worker_lifecycle(jiff::SignedDuration::ZERO, false, false, true).await;
     }
     #[tokio::test]
     async fn disabled_startup_restores_durable_claims_without_provisioning_or_observations() {
@@ -2883,7 +2881,10 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("crash.sqlite3");
             let store = Store::open(&path).await.unwrap();
-            let snapshot = store.tracking_snapshot_clocked(Utc::now).await.unwrap();
+            let snapshot = store
+                .tracking_snapshot_clocked(UtcTimestamp::now)
+                .await
+                .unwrap();
             store
                 .tracking_command_clocked(
                     "fixture",
@@ -2892,23 +2893,34 @@ mod tests {
                     TrackingCommand::Configure {
                         config: config.clone(),
                     },
-                    Utc::now,
+                    UtcTimestamp::now,
                 )
                 .await
                 .unwrap();
             let version = store
-                .tracking_snapshot_clocked(Utc::now)
+                .tracking_snapshot_clocked(UtcTimestamp::now)
                 .await
                 .unwrap()
                 .configuration_version;
             let mut program = rospec(1001, std::slice::from_ref(&scan)).unwrap();
             let fingerprint = rospec_fingerprint(&program).unwrap();
             store
-                .tracking_reader_plan_clocked(&reader.id, version, &fingerprint, None, Utc::now)
+                .tracking_reader_plan_clocked(
+                    &reader.id,
+                    version,
+                    &fingerprint,
+                    None,
+                    UtcTimestamp::now,
+                )
                 .await
                 .unwrap();
             store
-                .tracking_reader_applied_clocked(&reader.id, version, &fingerprint, Utc::now)
+                .tracking_reader_applied_clocked(
+                    &reader.id,
+                    version,
+                    &fingerprint,
+                    UtcTimestamp::now,
+                )
                 .await
                 .unwrap();
             let original = fixture_original_control();
@@ -2919,7 +2931,7 @@ mod tests {
                     version,
                     &original,
                     &applied,
-                    Utc::now,
+                    UtcTimestamp::now,
                 )
                 .await
                 .unwrap();
@@ -2929,7 +2941,7 @@ mod tests {
                     version,
                     &applied,
                     false,
-                    Utc::now,
+                    UtcTimestamp::now,
                 )
                 .await
                 .unwrap();
@@ -2937,7 +2949,10 @@ mod tests {
             disabled.areas[0].enabled = area_enabled;
             disabled.ports[0].enabled = area_enabled;
             disabled.readers[0].enabled = reader_enabled;
-            let snapshot = store.tracking_snapshot_clocked(Utc::now).await.unwrap();
+            let snapshot = store
+                .tracking_snapshot_clocked(UtcTimestamp::now)
+                .await
+                .unwrap();
             store
                 .tracking_command_clocked(
                     "fixture",
@@ -2946,7 +2961,7 @@ mod tests {
                     TrackingCommand::Configure {
                         config: disabled.clone(),
                     },
-                    Utc::now,
+                    UtcTimestamp::now,
                 )
                 .await
                 .unwrap();
@@ -2971,7 +2986,7 @@ mod tests {
             };
             let peer = tokio::spawn(fixture_reader(
                 listener,
-                chrono::Duration::zero(),
+                jiff::SignedDuration::ZERO,
                 1,
                 Some(PeerSeed {
                     program: actual_program,
@@ -3022,7 +3037,10 @@ mod tests {
                     "unknown same-ID configuration was mutated"
                 );
             }
-            let snapshot = store.tracking_snapshot_clocked(Utc::now).await.unwrap();
+            let snapshot = store
+                .tracking_snapshot_clocked(UtcTimestamp::now)
+                .await
+                .unwrap();
             assert!(
                 snapshot
                     .reader_operations

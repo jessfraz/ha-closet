@@ -5,8 +5,9 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Duration as CalendarDuration, TimeZone, Utc};
-use chrono_tz::Tz;
+use crate::clock::UtcTimestamp;
+use jiff::SignedDuration;
+use jiff::{civil::Time, tz::TimeZone};
 use reqwest::Client;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -23,7 +24,8 @@ pub struct TodayConfig {
     client: Client,
     origin: String,
     token: Option<String>,
-    timezone: Tz,
+    timezone: TimeZone,
+    timezone_name: String,
     weather_entity: Option<String>,
     ai_task_entity: Option<String>,
     fingerprint: String,
@@ -47,9 +49,11 @@ impl TodayConfig {
                 && parsed.fragment().is_none(),
             "invalid HA origin"
         );
-        let timezone: Tz = timezone
-            .parse()
-            .map_err(|_| anyhow::anyhow!("invalid timezone"))?;
+        let timezone = TimeZone::get(timezone).map_err(|_| anyhow::anyhow!("invalid timezone"))?;
+        let timezone_name = timezone
+            .iana_name()
+            .ok_or_else(|| anyhow::anyhow!("invalid timezone"))?
+            .to_owned();
         anyhow::ensure!(
             weather_entity
                 .as_deref()
@@ -72,7 +76,7 @@ impl TodayConfig {
             .build()?;
         let fingerprint = digest(&serde_json::to_vec(&(
             origin.as_str(),
-            timezone.name(),
+            timezone_name.as_str(),
             &weather_entity,
             &ai_task_entity,
             "closet-outfit-v4",
@@ -82,6 +86,7 @@ impl TodayConfig {
             origin: origin.trim_end_matches('/').into(),
             token,
             timezone,
+            timezone_name,
             weather_entity,
             ai_task_entity,
             fingerprint,
@@ -92,17 +97,17 @@ impl TodayConfig {
         self.token.is_some()
     }
     pub fn timezone(&self) -> &str {
-        self.timezone.name()
+        &self.timezone_name
     }
     pub fn fingerprint(&self) -> &str {
         &self.fingerprint
     }
-    pub fn local_date(&self, now: DateTime<Utc>) -> String {
-        now.with_timezone(&self.timezone).date_naive().to_string()
+    pub fn local_date(&self, now: UtcTimestamp) -> String {
+        now.local_date(&self.timezone).to_string()
     }
     pub fn basis(&self, items: Vec<CatalogItem>) -> GenerationBasis {
         GenerationBasis {
-            date: self.local_date(Utc::now()),
+            date: self.local_date(UtcTimestamp::now()),
             timezone: self.timezone().into(),
             config_hash: self.fingerprint.clone(),
             items,
@@ -163,8 +168,8 @@ impl TodayConfig {
         if encoded.len() > 131_072 {
             return Err("catalog_too_large");
         }
-        let now = Utc::now();
-        let end = self.midnight(now)?.min(now + CalendarDuration::hours(6));
+        let now = UtcTimestamp::now();
+        let end = self.midnight(now)?.min(now + SignedDuration::from_hours(6));
         let weather = if generation.inputs.weather_mode == WeatherMode::Required {
             Some(self.weather(now, end).await?)
         } else {
@@ -201,7 +206,7 @@ impl TodayConfig {
             &basis.items,
             &generation.inputs,
         )?;
-        let generated_at = Utc::now();
+        let generated_at = UtcTimestamp::now();
         if self.local_date(generated_at) != basis.date
             || self.timezone() != basis.timezone
             || self.fingerprint != basis.config_hash
@@ -214,7 +219,7 @@ impl TodayConfig {
             generated_at,
             expires_at: self
                 .midnight(generated_at)?
-                .min(generated_at + CalendarDuration::hours(1)),
+                .min(generated_at + SignedDuration::from_hours(1)),
             freshness: Freshness::Ready,
             stale_reasons: Vec::new(),
             weather,
@@ -222,22 +227,20 @@ impl TodayConfig {
         })
     }
 
-    fn midnight(&self, now: DateTime<Utc>) -> Result<DateTime<Utc>, &'static str> {
+    fn midnight(&self, now: UtcTimestamp) -> Result<UtcTimestamp, &'static str> {
         let date = now
-            .with_timezone(&self.timezone)
-            .date_naive()
-            .succ_opt()
-            .ok_or("invalid_timezone")?;
-        let midnight = date.and_hms_opt(0, 0, 0).ok_or("invalid_timezone")?;
+            .local_date(&self.timezone)
+            .tomorrow()
+            .map_err(|_| "invalid_timezone")?;
+        let midnight = date.to_datetime(Time::MIN);
         // A small number of zones change clocks at midnight. Select the first
         // actual local instant of the next date instead of assuming 24 hours.
         for hour in 0..=6 {
-            if let Some(next) = self
-                .timezone
-                .from_local_datetime(&(midnight + CalendarDuration::hours(hour)))
-                .earliest()
-            {
-                return Ok(next.with_timezone(&Utc));
+            let local = midnight
+                .checked_add(SignedDuration::from_hours(hour))
+                .map_err(|_| "invalid_timezone")?;
+            if let Some(next) = crate::clock::earliest_local_time(&self.timezone, local) {
+                return Ok(next);
             }
         }
         Err("invalid_timezone")
@@ -245,8 +248,8 @@ impl TodayConfig {
 
     async fn weather(
         &self,
-        now: DateTime<Utc>,
-        end: DateTime<Utc>,
+        now: UtcTimestamp,
+        end: UtcTimestamp,
     ) -> Result<WeatherContext, &'static str> {
         let entity_id = self
             .weather_entity
@@ -283,10 +286,9 @@ impl TodayConfig {
         let mut entries = Vec::new();
         for entry in &forecast.forecast {
             let relevant = if forecast_type == "daily" {
-                entry.datetime.with_timezone(&self.timezone).date_naive()
-                    == now.with_timezone(&self.timezone).date_naive()
+                entry.datetime.local_date(&self.timezone) == now.local_date(&self.timezone)
             } else {
-                entry.datetime >= now - CalendarDuration::hours(1) && entry.datetime <= end
+                entry.datetime >= now - SignedDuration::from_hours(1) && entry.datetime <= end
             };
             if relevant {
                 entries.push(Forecast {
@@ -316,20 +318,20 @@ impl TodayConfig {
         let coverage = if forecast_type == "hourly"
             && entries
                 .first()
-                .is_some_and(|entry| entry.datetime <= now + CalendarDuration::hours(1))
+                .is_some_and(|entry| entry.datetime <= now + SignedDuration::from_hours(1))
             && entries
                 .last()
-                .is_some_and(|entry| entry.datetime >= end - CalendarDuration::hours(1))
+                .is_some_and(|entry| entry.datetime >= end - SignedDuration::from_hours(1))
             && entries
                 .windows(2)
-                .all(|pair| pair[1].datetime - pair[0].datetime <= CalendarDuration::minutes(90))
+                .all(|pair| pair[1].datetime - pair[0].datetime <= SignedDuration::from_mins(90))
         {
             ForecastCoverage::Complete
         } else {
             ForecastCoverage::Partial
         };
         Ok(WeatherContext {
-            retrieved_at: Utc::now(),
+            retrieved_at: UtcTimestamp::now(),
             forecast_type: forecast_type.into(),
             window_start: now,
             window_end: end,
@@ -1078,7 +1080,8 @@ mod tests {
         time::Duration,
     };
 
-    use chrono::{Duration as CalendarDuration, TimeZone, Utc};
+    use crate::clock::UtcTimestamp;
+    use jiff::SignedDuration;
     use serde::{Deserialize, Serialize};
 
     use crate::{
@@ -1293,10 +1296,10 @@ mod tests {
             None,
         )
         .unwrap();
-        let spring = Utc.with_ymd_and_hms(2026, 3, 8, 5, 0, 0).unwrap();
-        assert_eq!((config.midnight(spring).unwrap() - spring).num_hours(), 23);
-        let autumn = Utc.with_ymd_and_hms(2026, 11, 1, 4, 0, 0).unwrap();
-        assert_eq!((config.midnight(autumn).unwrap() - autumn).num_hours(), 25);
+        let spring = "2026-03-08T05:00:00Z".parse().unwrap();
+        assert_eq!((config.midnight(spring).unwrap() - spring).as_hours(), 23);
+        let autumn = "2026-11-01T04:00:00Z".parse().unwrap();
+        assert_eq!((config.midnight(autumn).unwrap() - autumn).as_hours(), 25);
     }
 
     struct Captured {
@@ -1531,14 +1534,14 @@ mod tests {
 
     #[tokio::test]
     async fn real_weather_transport_preserves_units_and_reports_partial_coverage() {
-        let now = Utc.with_ymd_and_hms(2026, 1, 10, 12, 0, 0).unwrap();
+        let now = "2026-01-10T12:00:00Z".parse().unwrap();
         for complete in [true, false] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let origin = format!("http://{}", listener.local_addr().unwrap());
             let forecast = (0..=if complete { 6 } else { 0 })
                 .rev()
                 .map(|hour| Forecast {
-                    datetime: now + CalendarDuration::hours(hour),
+                    datetime: now + SignedDuration::from_hours(hour),
                     condition: Some("cloudy".into()),
                     temperature: Some(18.0),
                     templow: None,
@@ -1580,7 +1583,7 @@ mod tests {
             )
             .unwrap();
             let result = config
-                .weather(now, now + CalendarDuration::hours(6))
+                .weather(now, now + SignedDuration::from_hours(6))
                 .await
                 .unwrap();
             let [state, action] = worker.join().unwrap();
@@ -1626,7 +1629,7 @@ mod tests {
                 footwear_requirement: None,
                 occasion: Occasion::Everyday,
             },
-            started_at: Utc::now(),
+            started_at: UtcTimestamp::now(),
             finished_at: None,
             error_code: None,
         };
@@ -1680,7 +1683,7 @@ mod tests {
             id: "example-attempt".into(),
             status: GenerationStatus::Running,
             inputs,
-            started_at: Utc::now(),
+            started_at: UtcTimestamp::now(),
             finished_at: None,
             error_code: None,
         }
@@ -2021,7 +2024,7 @@ mod tests {
                 footwear_requirement: None,
                 occasion: Occasion::Everyday,
             },
-            started_at: Utc::now(),
+            started_at: UtcTimestamp::now(),
             finished_at: None,
             error_code: None,
         };

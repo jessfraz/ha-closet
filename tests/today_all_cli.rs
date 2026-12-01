@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::Utc;
+use closet::clock::UtcTimestamp;
 use closet::models::{
     Generation, GenerationStatus, Occasion, SafetyRequirement, TodayRequest, WeatherMode,
 };
@@ -54,7 +54,7 @@ fn cli_defaults_to_all_and_makes_one_explicit_accepted_request() {
                 id: "example-all-generation".into(),
                 status: GenerationStatus::Running,
                 inputs,
-                started_at: Utc::now(),
+                started_at: UtcTimestamp::now(),
                 finished_at: None,
                 error_code: None,
             };

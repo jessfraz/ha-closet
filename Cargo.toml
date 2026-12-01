@@ -1,6 +1,6 @@
 [package]
 name = "closet"
-version = "0.4.13"
+version = "0.4.14"
 edition = "2024"
 license = "MIT"
 description = "A wardrobe inventory for Home Assistant"
@@ -16,11 +16,9 @@ name = "ha-closet"
 path = "src/bin/ha-closet.rs"
 
 [dependencies]
-ha-app-ui = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.8" }
+ha-app-ui = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.9" }
 anyhow = "1"
 base64 = "0.23"
-chrono = { version = "0.4", features = ["serde"] }
-chrono-tz = { version = "0.10", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 dropshot = "0.18"
 futures-util = { version = "0.3", features = ["sink"] }
@@ -29,13 +27,14 @@ icu_casemap = "2.4"
 icu_normalizer = "2.4"
 icu_properties = "2.4"
 http = "1"
+jiff = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 moxcms = "=0.9.2"
 percent-encoding = "2"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
-schemars = { version = "0.8", features = ["uuid1", "chrono"] }
+schemars = { version = "0.8", features = ["uuid1"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -53,5 +52,5 @@ url = "2"
 uuid = { version = "1", features = ["serde", "v7"] }
 
 [dev-dependencies]
-ha-app-kit-ha = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.8" }
+ha-app-kit-ha = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.9" }
 tempfile = "3"
