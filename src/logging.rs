@@ -5,6 +5,7 @@ use slog::{Drain, KV};
 use std::{fmt, io::Write, sync::Mutex};
 use uuid::Uuid;
 
+use closet::clock::UtcTimestamp;
 pub fn logger() -> slog::Logger {
     with_writer(std::io::stderr())
 }
@@ -23,7 +24,7 @@ struct Fields {
 }
 #[derive(Serialize)]
 struct Entry {
-    timestamp: chrono::DateTime<chrono::Utc>,
+    timestamp: UtcTimestamp,
     event: &'static str,
     #[serde(flatten)]
     fields: Fields,
@@ -47,7 +48,7 @@ impl<W: Write + Send> Drain for SafeLog<W> {
             return Ok(());
         }
         if let Ok(mut line) = serde_json::to_vec(&Entry {
-            timestamp: chrono::Utc::now(),
+            timestamp: UtcTimestamp::now(),
             event,
             fields,
         }) {

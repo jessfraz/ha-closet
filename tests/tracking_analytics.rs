@@ -2,15 +2,16 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Duration, Utc};
+use closet::clock::UtcTimestamp;
 use closet::{
     models::{CatalogItem, SyncRequest},
     store::Store,
     tracking::{analytics::AnalyticsReport, models::*},
 };
+use jiff::{SignedDuration, tz::TimeZone};
 use uuid::Uuid;
 
-fn at(value: &str) -> DateTime<Utc> {
+fn at(value: &str) -> UtcTimestamp {
     value.parse().unwrap()
 }
 
@@ -69,7 +70,7 @@ fn config() -> TrackingConfig {
 
 struct Rig {
     store: Store,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
     sequence: u64,
     operation: u64,
     items: Vec<CatalogItem>,
@@ -77,7 +78,7 @@ struct Rig {
 }
 
 impl Rig {
-    async fn new(now: DateTime<Utc>, items: Vec<CatalogItem>) -> Self {
+    async fn new(now: UtcTimestamp, items: Vec<CatalogItem>) -> Self {
         let store = Store::open_simulator(now).await.unwrap();
         store
             .sync_at(
@@ -162,7 +163,7 @@ impl Rig {
                         ]
                         .map(|port| PortCoverage {
                             port_id: id(port),
-                            started_at: self.now - Duration::milliseconds(100),
+                            started_at: self.now - SignedDuration::from_millis(100),
                             ended_at: self.now,
                             proof: CoverageProof::VerifiedInventory,
                         })
@@ -183,7 +184,7 @@ impl Rig {
         TagObservation {
             epc: id(epc),
             port_id: id(port),
-            first_seen_at: self.now - Duration::milliseconds(300),
+            first_seen_at: self.now - SignedDuration::from_millis(300),
             last_seen_at: self.now,
             read_count: 3,
             tid: None,
@@ -195,7 +196,7 @@ impl Rig {
     async fn bind(&mut self, unit: UnitId, epc: &str) {
         // Establish the real reader epoch before starting an isolated capture.
         self.batch(Vec::new(), None).await;
-        self.now += Duration::milliseconds(10);
+        self.now += SignedDuration::from_millis(10);
         let session = self
             .command(TrackingCommand::StartEnrollment {
                 unit_ids: vec![unit],
@@ -207,7 +208,7 @@ impl Rig {
             .await
             .session
             .unwrap();
-        self.now += Duration::milliseconds(400);
+        self.now += SignedDuration::from_millis(400);
         self.batch(
             vec![self.observation(epc, "example-enroll")],
             Some(session.id),
@@ -220,7 +221,7 @@ impl Rig {
             .into_iter()
             .find(|candidate| candidate.id == session.id)
             .unwrap();
-        self.now += Duration::milliseconds(1);
+        self.now += SignedDuration::from_millis(1);
         self.command(TrackingCommand::SelectCandidate {
             session_id: session.id,
             capture_version: session.capture_version,
@@ -235,7 +236,7 @@ impl Rig {
     async fn present(&mut self, epc: &str) {
         self.visible.insert(epc.into());
         self.batch(Vec::new(), None).await;
-        self.now += Duration::milliseconds(400);
+        self.now += SignedDuration::from_millis(400);
         self.batch(vec![self.observation(epc, "example-closet-port")], None)
             .await;
     }
@@ -243,7 +244,7 @@ impl Rig {
     async fn absent(&mut self, epc: &str) {
         self.visible.remove(epc);
         for _ in 0..16 {
-            self.now += Duration::milliseconds(100);
+            self.now += SignedDuration::from_millis(100);
             self.batch(Vec::new(), None).await;
             self.store.tracking_tick(self.now).await.unwrap();
         }
@@ -251,7 +252,12 @@ impl Rig {
 
     async fn analytics(&self, days: u16) -> AnalyticsReport {
         self.store
-            .tracking_analytics_clocked(days, 0, chrono_tz::America::Los_Angeles, || self.now)
+            .tracking_analytics_clocked(
+                days,
+                0,
+                TimeZone::get("America/Los_Angeles").unwrap(),
+                || self.now,
+            )
             .await
             .unwrap()
     }
@@ -314,7 +320,7 @@ async fn no_rf_history_is_not_neglect_and_windows_are_explicit() {
     assert!(report.pick.is_none());
     let failure = rig
         .store
-        .tracking_analytics_clocked(31, 0, chrono_tz::UTC, || now)
+        .tracking_analytics_clocked(31, 0, TimeZone::UTC, || now)
         .await
         .unwrap_err();
     assert_eq!(failure.code(), "invalid_analytics_window");
@@ -381,7 +387,9 @@ async fn automatic_episodes_fold_undo_corrections_returns_and_import() {
         .await;
     let restored = rig.restored(Vec::new()).await;
     let report = restored
-        .tracking_analytics_clocked(90, 0, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(90, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            rig.now
+        })
         .await
         .unwrap();
     assert!(!report.tracking_enabled);
@@ -410,7 +418,7 @@ async fn coverage_intersects_unit_lifetimes_and_never_credits_untagged_copies() 
         area_id: id("example-closet"),
     })
     .await;
-    rig.now = start + Duration::days(1);
+    rig.now = start + SignedDuration::from_hours(24);
     rig.command(TrackingCommand::Installation {
         unit_id: units[2].id,
         installation: Installation {
@@ -420,19 +428,19 @@ async fn coverage_intersects_unit_lifetimes_and_never_credits_untagged_copies() 
         },
     })
     .await;
-    rig.now = start + Duration::days(4);
+    rig.now = start + SignedDuration::from_hours(96);
     rig.command(TrackingCommand::Pause {
         unit_id: units[0].id,
         paused: true,
     })
     .await;
-    rig.now = start + Duration::days(10);
+    rig.now = start + SignedDuration::from_hours(240);
     rig.command(TrackingCommand::Pause {
         unit_id: units[0].id,
         paused: false,
     })
     .await;
-    rig.now = start + Duration::days(12);
+    rig.now = start + SignedDuration::from_hours(288);
     let version = rig.snapshot().await.configuration_version;
     let restored = rig
         .restored(vec![CoverageInterval {
@@ -445,7 +453,9 @@ async fn coverage_intersects_unit_lifetimes_and_never_credits_untagged_copies() 
         }])
         .await;
     let report = restored
-        .tracking_analytics_clocked(90, 0, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(90, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            rig.now
+        })
         .await
         .unwrap();
     assert_eq!(report.healthy_observation_ms, 12 * 86_400_000);
@@ -466,14 +476,14 @@ async fn undoing_a_wrong_binding_does_not_age_its_replacement() {
     let unit = rig.snapshot().await.units[0].id;
     rig.bind(unit, "0001").await;
     let binding = rig.snapshot().await.units[0].last_event_id.unwrap();
-    rig.now = start + Duration::days(8);
+    rig.now = start + SignedDuration::from_hours(192);
     rig.command(TrackingCommand::Undo {
         event_id: binding,
         note: "The original tag belonged to another fictional piece".into(),
     })
     .await;
     rig.bind(unit, "0002").await;
-    rig.now += Duration::hours(1);
+    rig.now += SignedDuration::from_hours(1);
     let version = rig.snapshot().await.configuration_version;
     let restored = rig
         .restored(vec![CoverageInterval {
@@ -486,7 +496,9 @@ async fn undoing_a_wrong_binding_does_not_age_its_replacement() {
         }])
         .await;
     let report = restored
-        .tracking_analytics_clocked(90, 0, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(90, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            rig.now
+        })
         .await
         .unwrap();
     assert!(report.healthy_observation_ms > 8 * 86_400_000);
@@ -516,7 +528,7 @@ async fn mistaken_pairing_excludes_only_its_binding_era_and_undo_restores_it() {
     rig.present("0002").await;
     rig.absent("0002").await;
     rig.present("0002").await;
-    rig.now += Duration::days(8);
+    rig.now += SignedDuration::from_hours(192);
     let wrong = rig
         .command(TrackingCommand::Unbind {
             unit_id: unit,
@@ -541,7 +553,7 @@ async fn mistaken_pairing_excludes_only_its_binding_era_and_undo_restores_it() {
 
     rig.bind(unit, "0003").await;
     rig.present("0003").await;
-    rig.now += Duration::hours(1);
+    rig.now += SignedDuration::from_hours(1);
     let version = rig.snapshot().await.configuration_version;
     let restored = rig
         .restored(vec![CoverageInterval {
@@ -554,7 +566,7 @@ async fn mistaken_pairing_excludes_only_its_binding_era_and_undo_restores_it() {
         }])
         .await;
     let report = restored
-        .tracking_analytics_clocked(90, 0, chrono_tz::UTC, || rig.now)
+        .tracking_analytics_clocked(90, 0, TimeZone::UTC, || rig.now)
         .await
         .unwrap();
     assert_eq!(report.inferred_wears, 1);
@@ -585,13 +597,16 @@ async fn seven_observed_days_exclude_outages_and_pick_is_deterministic() {
     rig.bind(units[0].id, "0001").await;
     rig.bind(units[1].id, "0002").await;
     let observed_from = rig.now;
-    rig.now += Duration::days(21);
+    rig.now += SignedDuration::from_hours(504);
     let version = rig.snapshot().await.configuration_version;
     let intervals = [
-        (observed_from, observed_from + Duration::days(3)),
         (
-            observed_from + Duration::days(17),
-            observed_from + Duration::days(21),
+            observed_from,
+            observed_from + SignedDuration::from_hours(72),
+        ),
+        (
+            observed_from + SignedDuration::from_hours(408),
+            observed_from + SignedDuration::from_hours(504),
         ),
     ]
     .into_iter()
@@ -607,11 +622,21 @@ async fn seven_observed_days_exclude_outages_and_pick_is_deterministic() {
     .collect();
     let restored = rig.restored(intervals).await;
     let first = restored
-        .tracking_analytics_clocked(30, 42, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(
+            30,
+            42,
+            TimeZone::get("America/Los_Angeles").unwrap(),
+            || rig.now,
+        )
         .await
         .unwrap();
     let second = restored
-        .tracking_analytics_clocked(30, 42, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(
+            30,
+            42,
+            TimeZone::get("America/Los_Angeles").unwrap(),
+            || rig.now,
+        )
         .await
         .unwrap();
     assert_eq!(first.healthy_observation_ms, 7 * 86_400_000);
@@ -664,7 +689,7 @@ async fn journal_keyset_pages_do_not_drop_later_episodes() {
     let unit = rig.snapshot().await.units[0].id;
     rig.bind(unit, "0001").await;
     for index in 0..501 {
-        rig.now += Duration::milliseconds(1);
+        rig.now += SignedDuration::from_millis(1);
         rig.command(TrackingCommand::Installation {
             unit_id: unit,
             installation: Installation {
@@ -701,7 +726,7 @@ async fn local_days_include_fall_dst_and_window_boundaries() {
     rig.absent("0001").await;
     rig.present("0001").await;
     let end = at("2026-11-02T08:00:00Z");
-    rig.now = end + Duration::hours(1);
+    rig.now = end + SignedDuration::from_hours(1);
     let version = rig.snapshot().await.configuration_version;
     let restored = rig
         .restored(vec![CoverageInterval {
@@ -714,7 +739,9 @@ async fn local_days_include_fall_dst_and_window_boundaries() {
         }])
         .await;
     let report = restored
-        .tracking_analytics_clocked(30, 0, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(30, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            rig.now
+        })
         .await
         .unwrap();
     let day = report
@@ -727,7 +754,9 @@ async fn local_days_include_fall_dst_and_window_boundaries() {
     assert_eq!(report.inferred_wears, 2);
     let later = at("2026-12-01T08:00:00Z");
     let outside = restored
-        .tracking_analytics_clocked(30, 0, chrono_tz::America::Los_Angeles, || later)
+        .tracking_analytics_clocked(30, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            later
+        })
         .await
         .unwrap();
     assert_eq!(outside.from, at("2026-11-02T08:00:00Z"));
@@ -747,7 +776,7 @@ async fn write_browser_fixture() {
         tracking: TrackingExport,
     }
     let output = std::env::var("CLOSET_ANALYTICS_FIXTURE").expect("fixture output path");
-    let start = Utc::now() - Duration::days(14);
+    let start = UtcTimestamp::now() - SignedDuration::from_hours(336);
     let mut rig = Rig::new(
         start,
         vec![
@@ -778,7 +807,7 @@ async fn write_browser_fixture() {
             epc += 1;
         }
     }
-    rig.now = Utc::now();
+    rig.now = UtcTimestamp::now();
     let mut tracking = rig.store.tracking_export(rig.now).await.unwrap();
     tracking.coverage = vec![CoverageInterval {
         id: 1,
@@ -790,7 +819,9 @@ async fn write_browser_fixture() {
     }];
     let restored = rig.restored(tracking.coverage.clone()).await;
     let report = restored
-        .tracking_analytics_clocked(90, 0, chrono_tz::America::Los_Angeles, || rig.now)
+        .tracking_analytics_clocked(90, 0, TimeZone::get("America/Los_Angeles").unwrap(), || {
+            rig.now
+        })
         .await
         .unwrap();
     assert_eq!(report.inferred_wears, 4);

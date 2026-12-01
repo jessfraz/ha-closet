@@ -1121,8 +1121,9 @@ async fn ingress_peer_and_request_marker_are_not_native_authentication() {
 
 #[tokio::test]
 async fn today_keeps_the_last_result_and_rechecks_only_referenced_facts() {
-    use chrono::{Duration, Utc};
+    use closet::clock::UtcTimestamp;
     use closet::models::{Freshness, Suggestion, TodayResult, WeatherMode};
+    use jiff::SignedDuration;
 
     let directory = tempfile::tempdir().unwrap();
     let store = Store::open(directory.path().join("catalog.sqlite3"))
@@ -1138,8 +1139,8 @@ async fn today_keeps_the_last_result_and_rechecks_only_referenced_facts() {
         )
         .await
         .unwrap();
-    let now = Utc::now();
-    let date = now.date_naive().to_string();
+    let now = UtcTimestamp::now();
+    let date = now.utc_date().to_string();
     let inputs = TodayRequest {
         weather_mode: WeatherMode::Ignored,
         footwear_requirement: None,
@@ -1159,7 +1160,7 @@ async fn today_keeps_the_last_result_and_rechecks_only_referenced_facts() {
         generation_id: first.generation.id.clone(),
         inputs: inputs.clone(),
         generated_at: now,
-        expires_at: now + Duration::hours(1),
+        expires_at: now + SignedDuration::from_hours(1),
         freshness: Freshness::Ready,
         stale_reasons: Vec::new(),
         weather: None,

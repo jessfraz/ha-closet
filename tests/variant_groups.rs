@@ -1,5 +1,5 @@
 //! Groups remain complete even when a flat page or filter selects one purchase.
-use chrono::Utc;
+use closet::clock::UtcTimestamp;
 use closet::{
     api,
     models::{
@@ -60,7 +60,11 @@ async fn grouped_summaries_span_pages_and_filters_without_merging_purchase_or_un
         .sync(sync(catalog.clone()), Some(0), "owner", Some("initial"))
         .await
         .unwrap();
-    let units = store.tracking_snapshot(Utc::now()).await.unwrap().units;
+    let units = store
+        .tracking_snapshot(UtcTimestamp::now())
+        .await
+        .unwrap()
+        .units;
     let server = api::start(
         "127.0.0.1:0".parse().unwrap(),
         Arc::new(api::Context::new(
@@ -140,7 +144,11 @@ async fn grouped_summaries_span_pages_and_filters_without_merging_purchase_or_un
             .code(),
         "page_invalidated"
     );
-    let after = store.tracking_snapshot(Utc::now()).await.unwrap().units;
+    let after = store
+        .tracking_snapshot(UtcTimestamp::now())
+        .await
+        .unwrap()
+        .units;
     assert_eq!(
         units.iter().map(|unit| &unit.id).collect::<Vec<_>>(),
         after.iter().map(|unit| &unit.id).collect::<Vec<_>>()
@@ -164,7 +172,11 @@ async fn grouped_summaries_span_pages_and_filters_without_merging_purchase_or_un
         Some("XXS")
     );
     let expected_counts = store.counts().await.unwrap();
-    let expected_units = store.tracking_snapshot(Utc::now()).await.unwrap().units;
+    let expected_units = store
+        .tracking_snapshot(UtcTimestamp::now())
+        .await
+        .unwrap()
+        .units;
     server.close().await.unwrap();
     store.close().await;
     // Version 6 differs only by this index: restore its exact schema, then
@@ -184,7 +196,11 @@ async fn grouped_summaries_span_pages_and_filters_without_merging_purchase_or_un
     old.close().await.unwrap();
     let upgraded = Store::open(&path).await.unwrap();
     assert_eq!(upgraded.counts().await.unwrap(), expected_counts);
-    let actual_units = upgraded.tracking_snapshot(Utc::now()).await.unwrap().units;
+    let actual_units = upgraded
+        .tracking_snapshot(UtcTimestamp::now())
+        .await
+        .unwrap()
+        .units;
     assert_eq!(
         actual_units.iter().map(|unit| &unit.id).collect::<Vec<_>>(),
         expected_units

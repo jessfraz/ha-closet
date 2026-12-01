@@ -6,7 +6,7 @@ use std::{
     str::FromStr,
 };
 
-use chrono::{DateTime, Utc};
+use crate::clock::UtcTimestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -734,8 +734,8 @@ pub struct Generation {
     pub id: String,
     pub status: GenerationStatus,
     pub inputs: TodayRequest,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: Option<DateTime<Utc>>,
+    pub started_at: UtcTimestamp,
+    pub finished_at: Option<UtcTimestamp>,
     pub error_code: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -755,8 +755,8 @@ pub struct TodayResponse {
 pub struct TodayResult {
     pub generation_id: String,
     pub inputs: TodayRequest,
-    pub generated_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub generated_at: UtcTimestamp,
+    pub expires_at: UtcTimestamp,
     pub freshness: Freshness,
     pub stale_reasons: Vec<String>,
     pub weather: Option<WeatherContext>,
@@ -775,10 +775,10 @@ pub struct Suggestion {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct WeatherContext {
-    pub retrieved_at: DateTime<Utc>,
+    pub retrieved_at: UtcTimestamp,
     pub forecast_type: String,
-    pub window_start: DateTime<Utc>,
-    pub window_end: DateTime<Utc>,
+    pub window_start: UtcTimestamp,
+    pub window_end: UtcTimestamp,
     pub temperature_unit: String,
     pub coverage: ForecastCoverage,
     pub entries: Vec<Forecast>,
@@ -791,7 +791,7 @@ pub enum ForecastCoverage {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Forecast {
-    pub datetime: DateTime<Utc>,
+    pub datetime: UtcTimestamp,
     pub condition: Option<String>,
     pub temperature: Option<f64>,
     pub templow: Option<f64>,

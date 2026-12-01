@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::Utc;
+use closet::clock::UtcTimestamp;
 use closet::{
     api::{self, Context},
     models::{
@@ -1167,7 +1167,7 @@ fn generation_is_one_accepted_request_with_typed_inputs_not_a_poll_loop() {
             id: "example-generation".into(),
             status: GenerationStatus::Running,
             inputs: inputs.clone(),
-            started_at: Utc::now(),
+            started_at: UtcTimestamp::now(),
             finished_at: None,
             error_code: None,
         };

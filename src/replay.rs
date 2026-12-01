@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::clock::UtcTimestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +20,7 @@ use crate::{
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub schema_version: u16,
-    pub started_at: DateTime<Utc>,
+    pub started_at: UtcTimestamp,
     pub catalog: Vec<CatalogItem>,
     pub config: TrackingConfig,
     pub steps: Vec<Step>,
@@ -37,22 +37,22 @@ pub struct UnitSelector {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
     Observe {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         batch: ObservationBatch,
         capture: Option<String>,
     },
     Tick {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
     },
     Restart {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
     },
     Configure {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         config: TrackingConfig,
     },
     Capture {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         name: String,
         unit: Option<UnitSelector>,
         port: PortId,
@@ -60,55 +60,55 @@ pub enum Step {
         borrow: bool,
     },
     Confirm {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         capture: String,
         epc: Epc,
         baseline_area: Option<AreaId>,
     },
     Skip {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         capture: String,
     },
     Finish {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         capture: String,
     },
     Baseline {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         area: AreaId,
     },
     Correct {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         status: UnitStatus,
         note: String,
     },
     Installation {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         installation: Installation,
     },
     Retire {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         note: String,
     },
     Unbind {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         note: String,
         #[serde(default)]
         mistaken: bool,
     },
     Pause {
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         unit: UnitSelector,
         paused: bool,
     },
 }
 impl Step {
-    fn at(&self) -> DateTime<Utc> {
+    fn at(&self) -> UtcTimestamp {
         match self {
             Self::Observe { at, .. }
             | Self::Tick { at }
@@ -141,7 +141,7 @@ pub struct UnitState {
 pub struct Transition {
     pub catalog_id: String,
     pub ordinal: u32,
-    pub at: DateTime<Utc>,
+    pub at: UtcTimestamp,
     pub previous: Option<UnitStatus>,
     pub next: UnitStatus,
     pub reason: DecisionReason,
@@ -186,7 +186,7 @@ pub async fn run(scenario: Scenario) -> Result<Report, Error> {
 
 async fn mutate(
     store: &Store,
-    at: DateTime<Utc>,
+    at: UtcTimestamp,
     key: &str,
     command: TrackingCommand,
 ) -> Result<crate::tracking::models::CommandResult, Error> {
@@ -198,7 +198,7 @@ async fn mutate(
 
 async fn unit_id(
     store: &Store,
-    at: DateTime<Utc>,
+    at: UtcTimestamp,
     selector: &UnitSelector,
 ) -> Result<UnitId, Error> {
     store
@@ -213,7 +213,7 @@ async fn unit_id(
 
 async fn session(
     store: &Store,
-    at: DateTime<Utc>,
+    at: UtcTimestamp,
     captures: &BTreeMap<String, SessionId>,
     name: &str,
 ) -> Result<crate::tracking::models::EnrollmentSession, Error> {

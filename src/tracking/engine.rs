@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use chrono::{DateTime, Duration, Utc};
+use crate::clock::UtcTimestamp;
+use jiff::SignedDuration;
 use uuid::Uuid;
 
 use crate::tracking::models::*;
@@ -68,23 +69,23 @@ pub(crate) struct Changes {
 struct ReaderEvidence {
     session: Uuid,
     sequence: u64,
-    latest_observed_at: DateTime<Utc>,
-    received_at: DateTime<Utc>,
-    epoch_at: DateTime<Utc>,
+    latest_observed_at: UtcTimestamp,
+    received_at: UtcTimestamp,
+    epoch_at: UtcTimestamp,
     connected: bool,
 }
 #[derive(Clone, Debug)]
 struct Coverage {
-    since: DateTime<Utc>,
-    until: DateTime<Utc>,
+    since: UtcTimestamp,
+    until: UtcTimestamp,
     state: CoverageState,
     reference: ObservationRef,
 }
 #[derive(Clone, Debug)]
 struct Positive {
     area: AreaId,
-    first: DateTime<Utc>,
-    last: DateTime<Utc>,
+    first: UtcTimestamp,
+    last: UtcTimestamp,
     count: u64,
     refs: Vec<ObservationRef>,
 }
@@ -92,8 +93,8 @@ struct Positive {
 #[derive(Clone, Debug)]
 pub(crate) struct CoverageProgress {
     pub interval: CoverageInterval,
-    pub latest_verified: DateTime<Utc>,
-    pub checkpoint_at: DateTime<Utc>,
+    pub latest_verified: UtcTimestamp,
+    pub checkpoint_at: UtcTimestamp,
 }
 
 #[derive(Clone, Debug)]
@@ -108,15 +109,15 @@ pub struct Engine {
     pub(crate) reader_controls: BTreeMap<ReaderId, ReaderControlOperation>,
     pub(crate) mode: EngineMode,
     pub(crate) coverage_progress: Option<CoverageProgress>,
-    restart_at: DateTime<Utc>,
-    clock: DateTime<Utc>,
+    restart_at: UtcTimestamp,
+    clock: UtcTimestamp,
     readers: BTreeMap<ReaderId, ReaderEvidence>,
     coverage: BTreeMap<PortId, Coverage>,
     positives: BTreeMap<UnitId, Positive>,
-    area_recent: BTreeMap<UnitId, BTreeMap<AreaId, DateTime<Utc>>>,
-    seen_any: BTreeMap<UnitId, DateTime<Utc>>,
-    absence_since: BTreeMap<UnitId, DateTime<Utc>>,
-    unknown_tags: BTreeMap<Epc, DateTime<Utc>>,
+    area_recent: BTreeMap<UnitId, BTreeMap<AreaId, UtcTimestamp>>,
+    seen_any: BTreeMap<UnitId, UtcTimestamp>,
+    absence_since: BTreeMap<UnitId, UtcTimestamp>,
+    unknown_tags: BTreeMap<Epc, UtcTimestamp>,
     event_refs: BTreeSet<String>,
     event_order: VecDeque<String>,
     recent_reads: VecDeque<RecentRead>,
@@ -128,11 +129,11 @@ pub struct Engine {
 }
 impl Default for Engine {
     fn default() -> Self {
-        Self::new(EngineMode::Live, DateTime::<Utc>::UNIX_EPOCH)
+        Self::new(EngineMode::Live, UtcTimestamp::UNIX_EPOCH)
     }
 }
 impl Engine {
-    pub fn new(mode: EngineMode, now: DateTime<Utc>) -> Self {
+    pub fn new(mode: EngineMode, now: UtcTimestamp) -> Self {
         Self {
             revision: -1,
             configuration_version: 0,
@@ -163,7 +164,7 @@ impl Engine {
             retired_sessions: BTreeMap::new(),
         }
     }
-    pub(crate) fn load(&mut self, state: DurableState, now: DateTime<Utc>) {
+    pub(crate) fn load(&mut self, state: DurableState, now: UtcTimestamp) {
         let mode = self.mode;
         *self = Self::new(mode, now);
         self.revision = state.revision;
@@ -175,7 +176,7 @@ impl Engine {
         self.reader_operations = state.reader_operations;
         self.reader_controls = state.reader_controls;
     }
-    pub(crate) fn configure(&mut self, config: TrackingConfig, now: DateTime<Utc>) -> Result<bool> {
+    pub(crate) fn configure(&mut self, config: TrackingConfig, now: UtcTimestamp) -> Result<bool> {
         self.clock(now)?;
         self.validate_config(&config)?;
         if self.config == config {
@@ -249,7 +250,7 @@ impl Engine {
                 .values()
                 .any(ReaderControlOperation::requires_cleanup)
     }
-    pub(crate) fn reset_evidence(&mut self, now: DateTime<Utc>) {
+    pub(crate) fn reset_evidence(&mut self, now: UtcTimestamp) {
         self.restart_at = now;
         self.clock = now;
         self.readers.clear();
@@ -279,7 +280,7 @@ impl Engine {
     }
     fn fault(
         &mut self,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         reader: Option<ReaderId>,
         port: Option<PortId>,
         code: ReaderFault,
@@ -301,7 +302,7 @@ impl Engine {
             self.faults.pop_front();
         }
     }
-    pub(crate) fn rejected(&mut self, reader: ReaderId, now: DateTime<Utc>, error: &TrackingError) {
+    pub(crate) fn rejected(&mut self, reader: ReaderId, now: UtcTimestamp, error: &TrackingError) {
         let code = if matches!(
             error.code(),
             "stale_observation" | "out_of_order_observation" | "clock_moved_backwards"
@@ -315,7 +316,7 @@ impl Engine {
     fn decision(
         &mut self,
         id: UnitId,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         reason: DecisionReason,
         area: Option<AreaId>,
         evidence: Vec<ObservationRef>,
@@ -472,7 +473,7 @@ impl Engine {
         }
         Ok(())
     }
-    pub(crate) fn clock(&mut self, now: DateTime<Utc>) -> Result<()> {
+    pub(crate) fn clock(&mut self, now: UtcTimestamp) -> Result<()> {
         if now < self.clock {
             return Err(TrackingError::Invalid {
                 code: "clock_moved_backwards",
@@ -482,11 +483,7 @@ impl Engine {
         self.clock = now;
         Ok(())
     }
-    pub(crate) fn ingest(
-        &mut self,
-        batch: ObservationBatch,
-        now: DateTime<Utc>,
-    ) -> Result<Changes> {
+    pub(crate) fn ingest(&mut self, batch: ObservationBatch, now: UtcTimestamp) -> Result<Changes> {
         self.clock(now)?;
         if (self.mode == EngineMode::Live) != (batch.data_source == DataSource::Live) {
             return Err(TrackingError::Conflict("simulation_isolation"));
@@ -513,7 +510,7 @@ impl Engine {
             });
         }
         if batch.session.is_nil()
-            || batch.observed_at > now + Duration::seconds(5)
+            || batch.observed_at > now + SignedDuration::from_secs(5)
             || elapsed(batch.observed_at, now) > self.config.thresholds.reader_event_max_age_ms
             || batch.observed_at < self.restart_at
         {
@@ -650,7 +647,7 @@ impl Engine {
         );
         if let Some(readback) = &batch.readback {
             if readback.reader_id != batch.reader_id
-                || readback.at > now + Duration::seconds(5)
+                || readback.at > now + SignedDuration::from_secs(5)
                 || readback.capabilities.antenna_ports.len() > 64
                 || readback.ports.len() > 128
             {
@@ -1103,7 +1100,7 @@ impl Engine {
         &mut self,
         id: UnitId,
         exception: TrackingException,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         evidence: Vec<ObservationRef>,
         changes: &mut Vec<UnitChange>,
     ) {
@@ -1139,7 +1136,7 @@ impl Engine {
                 )
         })
     }
-    fn expire_runtime(&mut self, now: DateTime<Utc>) {
+    fn expire_runtime(&mut self, now: UtcTimestamp) {
         self.unknown_tags
             .retain(|_, at| elapsed(*at, now) < 300_000);
         while self
@@ -1150,7 +1147,7 @@ impl Engine {
             self.recent_reads.pop_front();
         }
     }
-    pub(crate) fn tick(&mut self, now: DateTime<Utc>) -> Result<Changes> {
+    pub(crate) fn tick(&mut self, now: UtcTimestamp) -> Result<Changes> {
         self.clock(now)?;
         self.expire_runtime(now);
         let mut changes = Changes::default();
@@ -1268,7 +1265,7 @@ impl Engine {
         }
         Ok(changes)
     }
-    pub fn health(&self, now: DateTime<Utc>) -> TrackingHealth {
+    pub fn health(&self, now: UtcTimestamp) -> TrackingHealth {
         let mut ports = Vec::new();
         let mut required = 0;
         let mut healthy = self.config.enabled();
@@ -1347,7 +1344,7 @@ impl Engine {
     pub(crate) fn session_view(
         &self,
         session: &EnrollmentSession,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> EnrollmentSession {
         let mut view = session.clone();
         let fresh = view
@@ -1379,7 +1376,7 @@ impl Engine {
         }
         view
     }
-    pub fn snapshot(&self, now: DateTime<Utc>) -> TrackingSnapshot {
+    pub fn snapshot(&self, now: UtcTimestamp) -> TrackingSnapshot {
         let units = self
             .units
             .values()
@@ -1457,9 +1454,9 @@ impl Engine {
         }
     }
 }
-fn elapsed(from: DateTime<Utc>, to: DateTime<Utc>) -> u64 {
-    to.signed_duration_since(from)
-        .num_milliseconds()
+fn elapsed(from: UtcTimestamp, to: UtcTimestamp) -> u64 {
+    to.duration_since(from)
+        .as_millis()
         .try_into()
         .unwrap_or_default()
 }
@@ -1499,14 +1496,15 @@ pub fn validate_config(config: &TrackingConfig) -> Result<()> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use chrono::{DateTime, Duration, Utc};
+    use crate::clock::UtcTimestamp;
+    use jiff::SignedDuration;
     use uuid::Uuid;
 
     use crate::tracking::engine::{DurableState, Engine, EngineMode};
     use crate::tracking::models::*;
 
-    fn time(ms: i64) -> DateTime<Utc> {
-        DateTime::<Utc>::UNIX_EPOCH + Duration::milliseconds(ms)
+    fn time(ms: i64) -> UtcTimestamp {
+        UtcTimestamp::UNIX_EPOCH + SignedDuration::from_millis(ms)
     }
     fn id<T: std::str::FromStr>(s: &str) -> T
     where

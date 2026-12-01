@@ -12,11 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::clock::UtcTimestamp;
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD},
 };
-use chrono::{DateTime, Utc};
 use reqwest::{
     Client, Response, Url,
     header::{AUTHORIZATION, HeaderValue},
@@ -43,7 +43,7 @@ const DEDUPLICATION_WINDOW: usize = 8_192;
 /// Both clocks are explicit. Wall time validates reader timestamps; monotonic
 /// time controls deadlines/backoff and cannot advance absence during downtime.
 pub trait ReaderClock: Send + Sync {
-    fn now(&self) -> DateTime<Utc>;
+    fn now(&self) -> UtcTimestamp;
     fn elapsed(&self) -> Duration;
 }
 
@@ -58,8 +58,8 @@ impl Default for SystemReaderClock {
     }
 }
 impl ReaderClock for SystemReaderClock {
-    fn now(&self) -> DateTime<Utc> {
-        Utc::now()
+    fn now(&self) -> UtcTimestamp {
+        UtcTimestamp::now()
     }
     fn elapsed(&self) -> Duration {
         self.started.elapsed()
@@ -71,26 +71,26 @@ impl ReaderClock for SystemReaderClock {
 /// timestamp, not a future reader timestamp mistaken for post-manual evidence.
 #[derive(Clone, Copy, Debug, Default)]
 struct ReaderTimeBasis {
-    lead: chrono::Duration,
+    lead: jiff::SignedDuration,
     calibrated: bool,
 }
 impl ReaderTimeBasis {
-    fn from_sample(reader_at: DateTime<Utc>, request_started_at: DateTime<Utc>) -> Self {
+    fn from_sample(reader_at: UtcTimestamp, request_started_at: UtcTimestamp) -> Self {
         Self {
-            lead: reader_at.signed_duration_since(request_started_at),
+            lead: reader_at.duration_since(request_started_at),
             calibrated: true,
         }
     }
-    fn server_time(self, reader_at: DateTime<Utc>) -> Result<DateTime<Utc>, ReaderError> {
+    fn server_time(self, reader_at: UtcTimestamp) -> Result<UtcTimestamp, ReaderError> {
         reader_at
-            .checked_sub_signed(self.lead)
-            .ok_or(ReaderError::Protocol)
+            .checked_sub(self.lead)
+            .map_err(|_| ReaderError::Protocol)
     }
     fn observation_time(
         self,
-        reader_at: DateTime<Utc>,
-        received_at: DateTime<Utc>,
-    ) -> Result<DateTime<Utc>, ReaderError> {
+        reader_at: UtcTimestamp,
+        received_at: UtcTimestamp,
+    ) -> Result<UtcTimestamp, ReaderError> {
         let normalized = self.server_time(reader_at)?;
         if self.calibrated && normalized > received_at {
             return Err(ReaderError::ClockSkew);
@@ -177,7 +177,7 @@ impl EventFramer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireEvent {
-    timestamp: DateTime<Utc>,
+    timestamp: UtcTimestamp,
     event_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     tag_inventory_event: Option<WireTag>,
@@ -199,7 +199,7 @@ struct WireTag {
     epc: Option<String>,
     epc_hex: Option<String>,
     antenna_port: u16,
-    last_seen_time: Option<DateTime<Utc>>,
+    last_seen_time: Option<UtcTimestamp>,
     tid: Option<String>,
     tid_hex: Option<String>,
     peak_rssi_cdbm: Option<i32>,
@@ -225,8 +225,8 @@ enum InventoryStatus {
 struct WireOverflow {
     events_purged: Option<u64>,
     events_remaining: Option<u64>,
-    first_event_timestamp: Option<DateTime<Utc>>,
-    last_event_timestamp: Option<DateTime<Utc>>,
+    first_event_timestamp: Option<UtcTimestamp>,
+    last_event_timestamp: Option<UtcTimestamp>,
 }
 
 /// Converts the same bytes in live and offline/replay modes. A connection epoch
@@ -235,24 +235,24 @@ struct WireOverflow {
 pub struct R700Decoder {
     reader: ReaderId,
     ports: BTreeMap<u16, PortId>,
-    connected_at: DateTime<Utc>,
+    connected_at: UtcTimestamp,
     session: Uuid,
     sequence: u64,
-    last_event_at: Option<DateTime<Utc>>,
-    source_high_water: Option<DateTime<Utc>>,
-    envelope_at: Option<DateTime<Utc>>,
+    last_event_at: Option<UtcTimestamp>,
+    source_high_water: Option<UtcTimestamp>,
+    envelope_at: Option<UtcTimestamp>,
     time_basis: ReaderTimeBasis,
     fingerprints: BTreeSet<[u8; 32]>,
     fingerprint_order: VecDeque<[u8; 32]>,
-    max_age: chrono::Duration,
-    max_skew: chrono::Duration,
+    max_age: jiff::SignedDuration,
+    max_skew: jiff::SignedDuration,
     data_source: DataSource,
 }
 impl R700Decoder {
     pub fn new(
         reader: ReaderId,
         ports: &[PortConfig],
-        connected_at: DateTime<Utc>,
+        connected_at: UtcTimestamp,
         session: Uuid,
         max_age: Duration,
         max_skew: Duration,
@@ -289,8 +289,9 @@ impl R700Decoder {
             time_basis: ReaderTimeBasis::default(),
             fingerprints: BTreeSet::new(),
             fingerprint_order: VecDeque::new(),
-            max_age: chrono::Duration::from_std(max_age).map_err(|_| ReaderError::Configuration)?,
-            max_skew: chrono::Duration::from_std(max_skew)
+            max_age: jiff::SignedDuration::try_from(max_age)
+                .map_err(|_| ReaderError::Configuration)?,
+            max_skew: jiff::SignedDuration::try_from(max_skew)
                 .map_err(|_| ReaderError::Configuration)?,
             data_source,
         })
@@ -299,7 +300,7 @@ impl R700Decoder {
     /// Reconnect retains duplicate fingerprints but replaces the local epoch.
     /// `reader_fence` is the freshly queried reader time, not an estimate made
     /// from buffered tag reports. This also fences readers with a clock offset.
-    pub fn reconnect(&mut self, reader_fence: DateTime<Utc>, session: Uuid) {
+    pub fn reconnect(&mut self, reader_fence: UtcTimestamp, session: Uuid) {
         self.connected_at = reader_fence.max(self.source_high_water.unwrap_or(reader_fence));
         self.session = session;
         self.sequence = 0;
@@ -309,7 +310,7 @@ impl R700Decoder {
     pub fn decode(
         &mut self,
         line: &[u8],
-        received_at: DateTime<Utc>,
+        received_at: UtcTimestamp,
     ) -> Result<DecodedEvent, ReaderError> {
         if line.len() > MAX_EVENT_BYTES {
             return Err(ReaderError::Oversized);
@@ -319,11 +320,11 @@ impl R700Decoder {
         }
         let event: WireEvent = serde_json::from_slice(line).map_err(|_| ReaderError::Protocol)?;
         if event.timestamp <= self.connected_at
-            || received_at.signed_duration_since(event.timestamp) > self.max_age
+            || received_at.duration_since(event.timestamp) > self.max_age
         {
             return Ok(DecodedEvent::Discarded(DiscardReason::Stale));
         }
-        if event.timestamp.signed_duration_since(received_at) > self.max_skew {
+        if event.timestamp.duration_since(received_at) > self.max_skew {
             return Ok(DecodedEvent::Discarded(DiscardReason::Future));
         }
         let normalized_at = self
@@ -364,13 +365,10 @@ impl R700Decoder {
                     .clone();
                 let epc = decode_identifier(tag.epc_hex.as_deref(), tag.epc.as_deref())?;
                 let seen = tag.last_seen_time.unwrap_or(event.timestamp);
-                if seen <= self.connected_at
-                    || received_at.signed_duration_since(seen) > self.max_age
-                {
+                if seen <= self.connected_at || received_at.duration_since(seen) > self.max_age {
                     return Ok(DecodedEvent::Discarded(DiscardReason::Stale));
                 }
-                if seen > event.timestamp || seen.signed_duration_since(received_at) > self.max_skew
-                {
+                if seen > event.timestamp || seen.duration_since(received_at) > self.max_skew {
                     return Ok(DecodedEvent::Discarded(DiscardReason::Future));
                 }
                 let tid = if tag.tid.is_some() || tag.tid_hex.is_some() {
@@ -466,7 +464,7 @@ impl R700Decoder {
 
     pub fn connection_event(
         &mut self,
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         connected: bool,
         fault: Option<ReaderFault>,
     ) -> Result<ObservationBatch, ReaderError> {
@@ -480,7 +478,7 @@ impl R700Decoder {
         });
         self.batch(at, connected, self.coverage(at, proof), Vec::new())
     }
-    fn coverage(&self, at: DateTime<Utc>, proof: CoverageProof) -> Vec<PortCoverage> {
+    fn coverage(&self, at: UtcTimestamp, proof: CoverageProof) -> Vec<PortCoverage> {
         self.ports
             .values()
             .map(|port| PortCoverage {
@@ -493,7 +491,7 @@ impl R700Decoder {
     }
     fn batch(
         &mut self,
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
         connected: bool,
         coverage: Vec<PortCoverage>,
         observations: Vec<TagObservation>,
@@ -883,7 +881,7 @@ struct IgnoredObject {}
 #[serde(rename_all = "camelCase")]
 struct WireStatus {
     interface: String,
-    time: DateTime<Utc>,
+    time: UtcTimestamp,
     status: Option<String>,
     active_preset: Option<ActivePreset>,
 }
@@ -895,7 +893,7 @@ struct ActivePreset {
 #[derive(Debug)]
 struct IotInspection {
     readback: ReaderReadback,
-    reader_time: DateTime<Utc>,
+    reader_time: UtcTimestamp,
     time_basis: ReaderTimeBasis,
     running: bool,
     keepalive_timeout: Duration,
@@ -1031,8 +1029,8 @@ async fn consume_iot(
         running,
         keepalive_timeout,
     } = client.inspect(&reader.id, ports, clock).await?;
-    if reader_time.signed_duration_since(clock.now()).abs()
-        > chrono::Duration::from_std(options.max_clock_skew)
+    if reader_time.duration_since(clock.now()).abs()
+        > jiff::SignedDuration::try_from(options.max_clock_skew)
             .map_err(|_| ReaderError::Configuration)?
     {
         let at = clock.now();
@@ -1211,8 +1209,8 @@ mod tests {
         sync::Arc,
     };
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(1_800_000_000 + seconds, 0).unwrap()
+    fn at(seconds: i64) -> UtcTimestamp {
+        UtcTimestamp::from_microsecond((1_800_000_000 + seconds) * 1_000_000).unwrap()
     }
     fn ports() -> Vec<PortConfig> {
         vec![PortConfig {
@@ -1529,9 +1527,9 @@ mod tests {
             AreaConfig, AreaKind, AreaThresholds, EnrollmentPurpose, TRACKING_SCHEMA_VERSION,
             Thresholds, TrackingCommand, TrackingConfig,
         };
-        struct CaptureClock(std::sync::Mutex<DateTime<Utc>>);
+        struct CaptureClock(std::sync::Mutex<UtcTimestamp>);
         impl ReaderClock for CaptureClock {
-            fn now(&self) -> DateTime<Utc> {
+            fn now(&self) -> UtcTimestamp {
                 *self.0.lock().unwrap()
             }
             fn elapsed(&self) -> Duration {
@@ -1542,7 +1540,7 @@ mod tests {
         let store = Store::open(directory.path().join("capture.sqlite3"))
             .await
             .unwrap();
-        let start = Utc::now() + chrono::Duration::seconds(1);
+        let start = UtcTimestamp::now() + jiff::SignedDuration::from_secs(1);
         let clock = CaptureClock(std::sync::Mutex::new(start));
         let mut catalog: Vec<crate::models::CatalogItem> =
             serde_json::from_str(include_str!("../../config/catalog.example.json")).unwrap();
@@ -1617,11 +1615,11 @@ mod tests {
         )
         .unwrap();
         decoder.time_basis = ReaderTimeBasis::from_sample(
-            start + chrono::Duration::milliseconds(reader_lead_ms),
+            start + jiff::SignedDuration::from_millis(reader_lead_ms),
             start,
         );
         decoder.reconnect(
-            start + chrono::Duration::milliseconds(reader_lead_ms),
+            start + jiff::SignedDuration::from_millis(reader_lead_ms),
             Uuid::now_v7(),
         );
         let mut initial = decoder.connection_event(start, true, None).unwrap();
@@ -1643,7 +1641,7 @@ mod tests {
         admit_live(&store, initial, &clock).await.unwrap();
         let snapshot = store.tracking_snapshot(start).await.unwrap();
         let units: Vec<_> = snapshot.units.iter().map(|u| u.id).collect();
-        let capture_at = start + chrono::Duration::milliseconds(10);
+        let capture_at = start + jiff::SignedDuration::from_millis(10);
         let session = store
             .tracking_command(
                 "fixture",
@@ -1664,9 +1662,9 @@ mod tests {
             .unwrap();
         let mut pending: Option<ObservationBatch> = None;
         for ms in [20, 22] {
-            let received = start + chrono::Duration::milliseconds(ms);
+            let received = start + jiff::SignedDuration::from_millis(ms);
             *clock.0.lock().unwrap() = received;
-            let raw = received + chrono::Duration::milliseconds(reader_lead_ms);
+            let raw = received + jiff::SignedDuration::from_millis(reader_lead_ms);
             let mut event = tag(1, "00AB");
             event.timestamp = raw;
             event.tag_inventory_event.as_mut().unwrap().last_seen_time = Some(raw);
@@ -1684,7 +1682,7 @@ mod tests {
                 pending = Some(*batch);
             }
         }
-        let reset_at = start + chrono::Duration::milliseconds(30);
+        let reset_at = start + jiff::SignedDuration::from_millis(30);
         let revision = store
             .tracking_snapshot(reset_at)
             .await
@@ -1704,7 +1702,7 @@ mod tests {
             )
             .await
             .unwrap();
-        *clock.0.lock().unwrap() = start + chrono::Duration::milliseconds(40);
+        *clock.0.lock().unwrap() = start + jiff::SignedDuration::from_millis(40);
         ingest_routed(
             &store,
             &mut decoder,
@@ -1727,9 +1725,9 @@ mod tests {
         );
         // Genuine post-skip reports remain usable immediately at both0 and+1.9s.
         for ms in [50, 52] {
-            let received = start + chrono::Duration::milliseconds(ms);
+            let received = start + jiff::SignedDuration::from_millis(ms);
             *clock.0.lock().unwrap() = received;
-            let raw = received + chrono::Duration::milliseconds(reader_lead_ms);
+            let raw = received + jiff::SignedDuration::from_millis(reader_lead_ms);
             let mut event = tag(1, "00AB");
             event.timestamp = raw;
             event.tag_inventory_event.as_mut().unwrap().last_seen_time = Some(raw);
@@ -1753,7 +1751,7 @@ mod tests {
             capture.candidates[0].selectable,
             "aligned/fast clocks must not add the2s skew allowance to enrollment dwell"
         );
-        let selected_at = start + chrono::Duration::milliseconds(55);
+        let selected_at = start + jiff::SignedDuration::from_millis(55);
         store
             .tracking_command(
                 "fixture",
@@ -1770,7 +1768,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let configure_at = start + chrono::Duration::milliseconds(60);
+        let configure_at = start + jiff::SignedDuration::from_millis(60);
         let mut snapshot = store.tracking_snapshot(configure_at).await.unwrap();
         configured_ports[0].role = PortRole::Monitor;
         configured_ports[0].required_for_absence = true;
@@ -1792,11 +1790,11 @@ mod tests {
             .map(|port| (port.antenna, port.id.clone()))
             .collect();
         decoder.time_basis = ReaderTimeBasis::from_sample(
-            configure_at + chrono::Duration::milliseconds(reader_lead_ms),
+            configure_at + jiff::SignedDuration::from_millis(reader_lead_ms),
             configure_at,
         );
         decoder.reconnect(
-            configure_at + chrono::Duration::milliseconds(reader_lead_ms),
+            configure_at + jiff::SignedDuration::from_millis(reader_lead_ms),
             Uuid::now_v7(),
         );
         *clock.0.lock().unwrap() = configure_at;
@@ -1819,8 +1817,8 @@ mod tests {
         admit_live(&store, initial, &clock).await.unwrap();
         let mut pending: Option<ObservationBatch> = None;
         for ms in [70, 72] {
-            *clock.0.lock().unwrap() = start + chrono::Duration::milliseconds(ms);
-            let raw = clock.now() + chrono::Duration::milliseconds(reader_lead_ms);
+            *clock.0.lock().unwrap() = start + jiff::SignedDuration::from_millis(ms);
+            let raw = clock.now() + jiff::SignedDuration::from_millis(reader_lead_ms);
             let mut event = tag(1, "00AB");
             event.timestamp = raw;
             event.tag_inventory_event.as_mut().unwrap().last_seen_time = Some(raw);
@@ -1838,7 +1836,7 @@ mod tests {
                 pending = Some(*batch);
             }
         }
-        let correction_at = start + chrono::Duration::milliseconds(80);
+        let correction_at = start + jiff::SignedDuration::from_millis(80);
         let revision = store
             .tracking_snapshot(correction_at)
             .await
@@ -1858,7 +1856,7 @@ mod tests {
             )
             .await
             .unwrap();
-        *clock.0.lock().unwrap() = start + chrono::Duration::milliseconds(90);
+        *clock.0.lock().unwrap() = start + jiff::SignedDuration::from_millis(90);
         ingest_routed(
             &store,
             &mut decoder,
@@ -1951,7 +1949,11 @@ mod tests {
         )
         .unwrap();
         let stale = decoder
-            .connection_event(clock.now() - chrono::Duration::seconds(120), true, None)
+            .connection_event(
+                clock.now() - jiff::SignedDuration::from_secs(120),
+                true,
+                None,
+            )
             .unwrap();
         assert_eq!(
             admit_live(&store, stale, &clock).await,
@@ -1961,7 +1963,7 @@ mod tests {
         admit_live(&store, fresh.clone(), &clock).await.unwrap();
         let mut out_of_order = fresh;
         out_of_order.sequence += 1;
-        out_of_order.observed_at -= chrono::Duration::milliseconds(1);
+        out_of_order.observed_at -= jiff::SignedDuration::from_millis(1);
         assert_eq!(
             admit_live(&store, out_of_order, &clock).await,
             Err(ReaderError::EvidenceChanged)
@@ -2016,7 +2018,7 @@ mod tests {
         reader_lead_ms: i64,
     ) -> (
         std::net::SocketAddr,
-        DateTime<Utc>,
+        UtcTimestamp,
         std::thread::JoinHandle<Vec<String>>,
     ) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2035,7 +2037,7 @@ mod tests {
         .with_no_client_auth()
         .with_single_cert(vec![cert], key.into())
         .unwrap();
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let server = std::thread::spawn(move || {
             let mut requests = Vec::new();
             for _ in 0..request_count {
@@ -2057,7 +2059,7 @@ mod tests {
                 let first = request.lines().next().unwrap();
                 let body = match first {
                     "GET /api/v1/openapi.json HTTP/1.1" => r#"{"basePath":"/api/v1","info":{"version":"1.11.0"},"definitions":{"AntennaPort":{"minimum":1,"maximum":4},"TransmitPowerCdbm":{"minimum":1000,"maximum":3000}},"paths":{"/data/stream":{}}}"#.to_owned(),
-                    "GET /api/v1/status HTTP/1.1" => format!("{{\"interface\":\"IoT\",\"time\":\"{}\",\"status\":\"running\"}}",(Utc::now()+chrono::Duration::milliseconds(reader_lead_ms)).to_rfc3339()),
+                    "GET /api/v1/status HTTP/1.1" => format!("{{\"interface\":\"IoT\",\"time\":\"{}\",\"status\":\"running\"}}",(UtcTimestamp::now()+jiff::SignedDuration::from_millis(reader_lead_ms)).to_rfc3339()),
                     "GET /api/v1/http-stream HTTP/1.1" => stream_settings.to_owned(),
                     "GET /api/v1/system/image HTTP/1.1" => r#"{"primaryFirmware":"10.4.0"}"#.to_owned(),
                     "GET /api/v1/data/stream HTTP/1.1" => "\r\n".to_owned(),
@@ -2110,7 +2112,7 @@ mod tests {
             .inspect(&config.id, &ports(), &SystemReaderClock::default())
             .await
             .unwrap();
-        assert!(reader_time >= now && reader_time <= Utc::now());
+        assert!(reader_time >= now && reader_time <= UtcTimestamp::now());
         assert!(running);
         assert_eq!(idle_timeout, Duration::from_secs(120));
         assert_eq!(readback.capabilities.max_power_cdbm, Some(3000));
@@ -2165,7 +2167,7 @@ mod tests {
             .await
             .unwrap();
         let after = clock.now();
-        assert!(inspection.reader_time >= before + chrono::Duration::milliseconds(1900));
+        assert!(inspection.reader_time >= before + jiff::SignedDuration::from_millis(1900));
         let sampled_server = inspection
             .time_basis
             .server_time(inspection.reader_time)
@@ -2183,7 +2185,7 @@ mod tests {
         .unwrap();
         decoder.time_basis = inspection.time_basis;
         let received = clock.now();
-        let source = received + chrono::Duration::milliseconds(1900);
+        let source = received + jiff::SignedDuration::from_millis(1900);
         let mut event = tag(1, "00AB");
         event.timestamp = source;
         event.tag_inventory_event.as_mut().unwrap().last_seen_time = Some(source);

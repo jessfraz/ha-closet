@@ -1,5 +1,6 @@
 //! Own reader tasks until their bounded RF/configuration cleanup has finished.
 
+use closet::clock::UtcTimestamp;
 use std::{collections::BTreeMap, io::Read, path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
@@ -97,7 +98,7 @@ async fn drain(workers: &mut BTreeMap<ReaderId, Worker>) -> Result<()> {
 }
 
 async fn failed_reader(store: &Store, reader: &ReaderConfig, ports: &[PortConfig]) {
-    let now = chrono::Utc::now();
+    let now = UtcTimestamp::now();
     let batch = ObservationBatch {
         reader_id: reader.id.clone(),
         purpose: ObservationPurpose::Inventory,
@@ -122,7 +123,9 @@ async fn failed_reader(store: &Store, reader: &ReaderConfig, ports: &[PortConfig
             })
             .collect(),
     };
-    let _ = store.tracking_ingest_clocked(batch, chrono::Utc::now).await;
+    let _ = store
+        .tracking_ingest_clocked(batch, UtcTimestamp::now)
+        .await;
 }
 
 pub async fn run(
@@ -142,10 +145,10 @@ pub async fn run(
             biased;
             changed = shutdown.changed() => { if changed.is_err() || *shutdown.borrow() { break Ok(()); } }
             _ = ticks.tick() => {
-                if store.tracking_tick_clocked(chrono::Utc::now).await.is_err() { break Err(anyhow::anyhow!("tracking clock worker failed")); }
+                if store.tracking_tick_clocked(UtcTimestamp::now).await.is_err() { break Err(anyhow::anyhow!("tracking clock worker failed")); }
             }
             _ = configuration.tick() => {
-                let (version, config) = match store.tracking_runtime_config_clocked(chrono::Utc::now).await {
+                let (version, config) = match store.tracking_runtime_config_clocked(UtcTimestamp::now).await {
                     Ok(value) => value,
                     Err(_) => break Err(anyhow::anyhow!("tracking configuration unavailable")),
                 };
@@ -156,7 +159,7 @@ pub async fn run(
                     // cleanup because the first network attempt failed.
                     slog::warn!(logger, "reader_cleanup_pending");
                 }
-                let snapshot = match store.tracking_snapshot_clocked(chrono::Utc::now).await {
+                let snapshot = match store.tracking_snapshot_clocked(UtcTimestamp::now).await {
                     Ok(snapshot) => snapshot,
                     Err(_) => break Err(anyhow::anyhow!("tracking recovery state unavailable")),
                 };

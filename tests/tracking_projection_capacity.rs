@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, sync::Arc};
 
-use chrono::Utc;
+use closet::clock::UtcTimestamp;
 use closet::{
     api,
     models::{CatalogItem, SyncReport, SyncRequest},
@@ -106,7 +106,7 @@ impl App {
     async fn command(&self, key: &str, command: TrackingCommand) {
         let revision = self
             .store
-            .tracking_snapshot(Utc::now())
+            .tracking_snapshot(UtcTimestamp::now())
             .await
             .unwrap()
             .tracking_revision;
@@ -152,7 +152,7 @@ async fn restored_identities_over_capacity_remain_complete_in_bounded_revision_b
     app.sync(first.clone(), "first-cohort").await;
     let original_ids: BTreeSet<_> = app
         .store
-        .tracking_snapshot(Utc::now())
+        .tracking_snapshot(UtcTimestamp::now())
         .await
         .unwrap()
         .units
@@ -163,7 +163,7 @@ async fn restored_identities_over_capacity_remain_complete_in_bounded_revision_b
     app.sync(second.clone(), "archive-first").await;
     let second_ids: BTreeSet<_> = app
         .store
-        .tracking_snapshot(Utc::now())
+        .tracking_snapshot(UtcTimestamp::now())
         .await
         .unwrap()
         .units

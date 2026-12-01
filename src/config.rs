@@ -94,10 +94,7 @@ impl Config {
                 .ok()
                 .filter(|value| !value.is_empty());
         }
-        config
-            .timezone
-            .parse::<chrono_tz::Tz>()
-            .context("invalid timezone")?;
+        jiff::tz::TimeZone::get(&config.timezone).context("invalid timezone")?;
         if config.openapi.is_none() {
             let token = config
                 .api_token
