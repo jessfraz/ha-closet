@@ -1325,3 +1325,24 @@ async fn bedtime_is_a_typed_http_occasion_with_bound_idempotency() {
     assert_eq!(changed.status(), StatusCode::CONFLICT);
     app.close().await;
 }
+
+#[test]
+fn startup_rejects_an_invalid_timezone_without_logging_its_value() {
+    let directory = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_closet"))
+        .args([
+            "--timezone",
+            "fictional-private-timezone-value",
+            "--openapi",
+        ])
+        .arg(directory.path().join("openapi.json"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("invalid timezone"), "{stderr}");
+    assert!(
+        !stderr.contains("fictional-private-timezone-value"),
+        "{stderr}"
+    );
+}

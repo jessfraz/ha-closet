@@ -203,7 +203,7 @@ impl<'de> Deserialize<'de> for UtcTimestamp {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer)?
             .parse()
-            .map_err(serde::de::Error::custom)
+            .map_err(|_| serde::de::Error::custom("invalid UTC timestamp"))
     }
 }
 
