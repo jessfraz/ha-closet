@@ -143,7 +143,9 @@ async def test_same_crop_renders_in_inventory_gallery_and_thumbnails(
             await expect(main.locator(".photo-crop")).to_have_count(0)
             await expect(main.locator(":scope > img")).to_have_count(1)
             await page.keyboard.press("End")
-            await expect(main.get_by_text("Photo unavailable", exact=True)).to_be_visible()
+            await expect(
+                main.get_by_text("Photo unavailable", exact=True)
+            ).to_be_visible()
             await expect(dialog.get_by_role("link", name="Open photo")).to_have_count(0)
             await expect(
                 dialog.get_by_role("button", name="Show photo 4", exact=True)
