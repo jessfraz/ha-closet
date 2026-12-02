@@ -112,7 +112,7 @@ async def test_copy_source_rows_keep_the_same_layout_in_cards_and_details(
                     assert abs(source["x"] - action["x"]) <= 1
             await dialog.locator('[data-copy-id="example-998"] .copy-open').click()
             await expect(page).to_have_url(
-                f"{rust_backend.origin}/?closet_item=example-998"
+                f"{rust_backend.origin}/#/inventory/item/example-998"
             )
             await expect(dialog.get_by_text("$64.00", exact=True)).to_be_visible()
             await expect(dialog.get_by_text("S", exact=True)).to_be_visible()
