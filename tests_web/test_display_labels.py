@@ -55,7 +55,7 @@ async def test_category_labels_and_source_facts_keep_filter_bookmarks(
             await expect(category.locator("option:checked")).to_have_text(
                 "Clothing / Top / Shirt"
             )
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             queue_category = page.get_by_label("Category", exact=True).last
             await expect(
                 queue_category.locator('option[value="clothing.top.shirt"]')

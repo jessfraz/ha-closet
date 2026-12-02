@@ -128,7 +128,7 @@ async def test_selected_reading_position_survives_piece_search_and_mode_changes(
         try:
             page = await browser.new_page(viewport={"width": 320, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             station = page.get_by_label("Reading position", exact=True)
             await station.select_option(expected)
             chooser = page.get_by_label("Choose a physical piece", exact=True)
@@ -184,7 +184,7 @@ async def test_changed_reading_position_requires_a_fresh_selection(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             station = page.get_by_label("Reading position", exact=True)
             await station.select_option("example-second-enroll")
             config = (await snapshot(rust_backend))["config"]
@@ -219,7 +219,7 @@ async def test_lookup_omits_piece_filters_and_does_not_reload_the_catalog(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await expect(page.get_by_label("Find a piece", exact=True)).to_be_visible()
             await page.get_by_role("button", name="Look up a tag", exact=True).click()
             await expect(
@@ -382,7 +382,7 @@ async def test_settings_save_feedback_stays_near_save_and_clears_when_draft_chan
             await expect(page.get_by_label("Area label", exact=True)).to_have_count(2)
             await action(page, "Save tracking settings")
             await expect(feedback).to_have_text("Tracking settings saved.")
-            await page.get_by_role("button", name="Inventory", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
             await page.get_by_role(
                 "button", name="Tracking settings", exact=True
             ).click()
@@ -440,7 +440,7 @@ async def test_count_review_identifies_each_acquisition_and_opens_its_record(
                     "button", name="Review physical pieces", exact=True
                 ).click()
                 await expect(page).to_have_url(
-                    re.compile(rf"[?&]closet_item={re.escape(ident)}(?:&|$)")
+                    re.compile(rf"#/[^/]+/item/{re.escape(ident)}$")
                 )
                 await expect(page.get_by_role("dialog")).to_be_visible()
                 await page.get_by_role("button", name="Close item details").click()

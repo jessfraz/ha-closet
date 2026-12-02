@@ -309,7 +309,7 @@ async def test_today_badges_return_to_inventory_without_another_generation(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_role("button", name="Suggest outfits", exact=True).click()
             await expect(page.locator(".pieces .item-open")).to_have_count(3)
@@ -328,7 +328,7 @@ async def test_today_badges_return_to_inventory_without_another_generation(
                 "shop:demo-atelier"
             )
             await expect(page.get_by_label("Source", exact=True)).not_to_be_focused()
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await expect(page.locator(".pieces .item-open")).to_have_count(3)
             await (
                 page.locator(".pieces")
@@ -341,7 +341,7 @@ async def test_today_badges_return_to_inventory_without_another_generation(
             await expect(page.get_by_label("Source", exact=True)).to_have_value("")
             await expect(page.get_by_role("dialog")).to_be_hidden()
             await rust_backend.sync([flats], key="archive-demo-source")
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await expect(page.locator("#today-result-label")).to_contain_text("Stale")
             await (
                 page.locator(".pieces")

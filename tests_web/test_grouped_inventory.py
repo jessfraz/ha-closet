@@ -115,7 +115,7 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
             ):
                 await dialog.get_by_text("Movement and corrections", exact=True).click()
             await expect(dialog.locator(".tracking-history")).to_be_visible()
-            await expect(page).to_have_url(re.compile("closet_item=example-999"))
+            await expect(page).to_have_url(re.compile("#/inventory/item/example-999"))
             await page.get_by_role("button", name="Close item details").click()
             await expect(second_copy).to_be_focused()
             await page.get_by_role("button", name="Load more", exact=True).click()

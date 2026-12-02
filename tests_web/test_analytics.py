@@ -309,12 +309,8 @@ async def test_view_and_applied_range_bookmark_reload_and_history(
             ) as pending:
                 await page.get_by_role("button", name="Apply range").click()
             assert (await pending.value).status == 200
-            assert parse_qs(urlsplit(page.url).query) == {
-                "panel": ["keep"],
-                "closet_view": ["analytics"],
-                "closet_days": ["365"],
-            }
-            assert urlsplit(page.url).fragment == "catalog"
+            assert not urlsplit(page.url).query
+            assert urlsplit(page.url).fragment == "/analytics/365"
             bookmark = page.url
             await page.reload()
             await page.get_by_label("API token", exact=True).fill(
@@ -359,7 +355,7 @@ async def test_integration_only_connection_does_not_request_admin_analytics(
             )
             await page.get_by_role("button", name="Connect", exact=True).click()
             await expect(
-                page.get_by_role("button", name="Analytics", exact=True)
+                page.get_by_role("link", name="Analytics", exact=True)
             ).to_be_hidden()
             await expect(
                 page.get_by_text(
@@ -479,7 +475,7 @@ async def test_actual_rankings_photos_chart_detail_and_filter_buttons(
             await most_region.locator(".item-open").first.click()
             await expect(page.get_by_role("dialog")).to_be_visible()
             await expect(page.locator("#detail-title")).to_have_text(first["name"])
-            assert parse_qs(urlsplit(page.url).query)["closet_view"] == ["analytics"]
+            assert urlsplit(page.url).fragment.startswith("/analytics/")
             await page.get_by_role("button", name="Close item details").click()
             await expect(page.get_by_role("dialog")).to_be_hidden()
             if width < 600:
@@ -679,7 +675,7 @@ async def test_ranked_photos_use_small_previews_while_details_keep_originals(
             assert any(url.endswith("/original") for url in requested)
             await page.get_by_role("button", name="Close item details").click()
             await expect(page.get_by_role("dialog")).to_be_hidden()
-            await page.get_by_role("button", name="Inventory", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
             await expect(page.locator("#item-grid .item-card")).to_have_count(
                 len(catalog)
             )
