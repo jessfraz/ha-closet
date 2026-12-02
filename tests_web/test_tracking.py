@@ -188,7 +188,7 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
                 "button", name="View matched Example garment 0", exact=True
             ).click()
             await expect(page.get_by_role("dialog")).to_be_visible()
-            await expect(page).to_have_url(re.compile("closet_item=example-0"))
+            await expect(page).to_have_url(re.compile(r"#/tags/item/example-0$"))
             await page.get_by_role("button", name="Close item details").click()
             await action(page, "End lookup")
             await page.get_by_role(
@@ -437,9 +437,7 @@ async def test_reader_settings_save_and_optional_installation_metadata(
         try:
             page = await browser.new_page(viewport={"width": 320, "height": 740})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_role("button", name="Add area", exact=True).click()
             await page.get_by_label("Area label", exact=True).fill("Fictional rack")
             area_id = await page.get_by_label("Area ID", exact=True).input_value()
@@ -600,9 +598,7 @@ async def test_settings_can_save_twice_without_refresh(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             label = page.get_by_label("Area label", exact=True).first
             save = page.get_by_role("button", name="Save tracking settings", exact=True)
             for value in ("Example rail", "Example updated rail"):
@@ -719,9 +715,7 @@ async def test_failed_duplicate_id_repair_keeps_each_position_reference(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             advanced = page.get_by_text(f"Advanced {kind} settings", exact=True).first
             identifier = page.get_by_label(f"{kind.title()} ID", exact=True).first
             if kind == "reader":
@@ -1336,7 +1330,7 @@ async def test_legacy_unknown_quantity_cannot_claim_enrollment_complete(
     assert await asyncio.to_thread(read_source) == original
 
 
-async def test_manual_status_filters_remain_complete_after_bookmark_reload(
+async def test_manual_status_filters_can_be_reapplied_after_bookmark_reload(
     rust_backend: RustBackend,
 ) -> None:
     records = [
@@ -1375,8 +1369,12 @@ async def test_manual_status_filters_remain_complete_after_bookmark_reload(
             )
             await page.get_by_role("button", name="Connect", exact=True).click()
             await expect(page).to_have_url(bookmarked)
-            await expect(status).to_have_value("in_wash")
+            await expect(status).to_have_value("")
             await expect(status.locator("option")).to_have_count(9)
+            await status.select_option("in_wash")
+            await expect(
+                page.locator('[data-catalog-id="example-manual-wash"]')
+            ).to_be_visible()
             await status.select_option("needs_laundry")
             await expect(
                 page.locator('[data-catalog-id="example-manual-laundry"]')

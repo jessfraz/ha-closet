@@ -180,7 +180,10 @@ async def test_same_size_is_one_row_with_distinct_acquisitions_under_source_filt
                 page.get_by_role("dialog").locator(".item-copy")
             ).to_have_count(3)
             await page.get_by_role("button", name="Close item details").click()
-            assert "closet_source=shop%3Aexample-atelier" in page.url
+            await expect(page.get_by_role("dialog")).to_be_hidden()
+            await expect(page.get_by_label("Source", exact=True)).to_have_value(
+                "shop:example-atelier"
+            )
             assert "/variant/" not in page.url
         finally:
             await browser.close()
