@@ -14,10 +14,12 @@ async def login(
     page: Page, backend: RustBackend, *, manual_paging: bool = False
 ) -> None:
     """Use the real standalone connection form, without storing a browser token."""
-    if manual_paging:
-        # Exercise the accessible fallback when the native enhancement is absent.
-        await page.add_init_script("delete globalThis.IntersectionObserver;")
     await page.goto(backend.origin)
+    if manual_paging:
+        # Isolate the manual paging control without disabling lazy photo loading.
+        await page.locator("#page-sentinel").evaluate(
+            "sentinel => { sentinel.style.display = 'none'; }"
+        )
     await page.get_by_label("API token", exact=True).fill(backend.owner_token)
     await page.get_by_role("button", name="Connect", exact=True).click()
     await expect(
@@ -95,7 +97,9 @@ async def test_inventory_paging_filters_and_read_only_detail(
             await expect(
                 detail.get_by_role("button", name="Edit", exact=True)
             ).to_have_count(0)
-            await expect(detail.get_by_text("No photo", exact=True)).to_be_visible()
+            await expect(
+                detail.get_by_text("Photo unavailable", exact=True)
+            ).to_be_visible()
             await detail.get_by_role("button", name="Close item details").click()
             await page.get_by_label("Search", exact=True).fill(
                 "no matching catalog item"

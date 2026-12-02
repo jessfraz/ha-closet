@@ -12,7 +12,6 @@ from tests_web.test_sources import source_records
 
 
 async def connect_at(page: Page, backend: RustBackend, query: str = "") -> None:
-    await page.add_init_script("delete globalThis.IntersectionObserver;")
     await page.goto(backend.origin + "/" + query)
     await reconnect(page, backend)
 
@@ -84,6 +83,9 @@ async def test_paging_keeps_applied_url_and_does_not_apply_draft_search(
         try:
             page = await browser.new_page()
             await connect_at(page, rust_backend, "?panel=keep")
+            await page.locator("#page-sentinel").evaluate(
+                "sentinel => { sentinel.style.display = 'none'; }"
+            )
             await expect(page.locator(".item-card")).to_have_count(50)
             applied_url = page.url
             await page.get_by_label("Search", exact=True).fill("not submitted")
