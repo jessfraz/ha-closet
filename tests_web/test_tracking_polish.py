@@ -92,9 +92,7 @@ async def test_historical_reader_fault_keeps_its_recorded_position_after_remappi
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_text(
                 "Reader health and evidence diagnostics", exact=True
             ).click()
@@ -253,9 +251,7 @@ async def test_diagnostics_explain_when_no_reads_have_arrived(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_text(
                 "Reader health and evidence diagnostics", exact=True
             ).click()
@@ -279,9 +275,7 @@ async def test_reader_connection_has_one_inline_editor_across_areas(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await expect(
                 page.get_by_label("Area label", exact=True).first
             ).to_be_visible()
@@ -352,9 +346,7 @@ async def test_settings_save_feedback_stays_near_save_and_clears_when_draft_chan
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await action(page, "Save tracking settings")
             feedback = page.locator("#tracking-save-feedback")
             await expect(feedback).to_have_text("Tracking settings saved.")
@@ -383,9 +375,7 @@ async def test_settings_save_feedback_stays_near_save_and_clears_when_draft_chan
             await action(page, "Save tracking settings")
             await expect(feedback).to_have_text("Tracking settings saved.")
             await page.get_by_role("link", name="Inventory", exact=True).click()
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await expect(feedback).to_be_hidden()
         finally:
             await browser.close()
@@ -421,9 +411,7 @@ async def test_count_review_identifies_each_acquisition_and_opens_its_record(
         try:
             page = await browser.new_page(viewport={"width": 320, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             cards = page.locator("#tracking-settings-content > .tracking-review")
             await expect(cards).to_have_count(4)
             await expect(cards.filter(has_text="Size XS")).to_have_count(3)
@@ -467,9 +455,7 @@ async def test_new_positions_use_lowest_unused_reported_ports(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             add = page.get_by_role("button", name="Add pairing antenna", exact=True)
             positions = page.get_by_role("group", name="Antenna position", exact=True)
             await add.click()
@@ -538,9 +524,7 @@ async def test_reader_change_requires_readback_or_explicit_port_and_keeps_row_id
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_role(
                 "button", name="Add pairing antenna", exact=True
             ).click()
@@ -624,9 +608,7 @@ async def test_custom_reader_endpoint_survives_settings_save(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_text("Reader connections", exact=True).click()
             await page.get_by_label("Reader label", exact=True).fill(
                 "Example renamed reader"
@@ -658,9 +640,7 @@ async def test_areas_start_and_stop_tracking_without_an_extra_switch(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await expect(
                 page.get_by_role("button", name="Add area", exact=True)
             ).to_be_visible()
@@ -677,9 +657,7 @@ async def test_areas_start_and_stop_tracking_without_an_extra_switch(
             assert isinstance(areas, list) and len(areas) == 1
             await page.reload()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await expect(page.get_by_label("Area label", exact=True)).to_have_value(
                 "Example wardrobe"
             )
@@ -706,9 +684,7 @@ async def test_tracking_sections_have_space_in_empty_and_populated_settings(
             if color_scheme == "dark":
                 await page.emulate_media(color_scheme="dark")
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             for populated in (False, True):
                 if populated:
                     await page.get_by_role(
@@ -765,9 +741,7 @@ async def test_areas_share_a_reader_and_keep_their_antenna_assignments(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             await page.get_by_role("button", name="Add area", exact=True).click()
             areas = page.get_by_role("group", name="Area", exact=True)
             first = areas.first
@@ -916,9 +890,7 @@ async def test_populated_settings_controls_fit_with_shared_readers_and_long_labe
                 viewport={"width": width, "height": 900}, color_scheme="dark"
             )
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             positions = page.get_by_role("group", name="Antenna position", exact=True)
             await expect(positions).to_have_count(6)
             await positions.first.get_by_text("Reader connection", exact=True).click()
@@ -975,9 +947,7 @@ async def test_hardware_mapping_changes_require_fresh_commissioning(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             position = page.get_by_role(
                 "group", name="Antenna position", exact=True
             ).first
@@ -1078,9 +1048,7 @@ async def test_label_edits_and_unhealthy_readers_keep_installation_confirmation(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role(
-                "button", name="Tracking settings", exact=True
-            ).click()
+            await page.get_by_role("link", name="Tracking settings", exact=True).click()
             position = page.get_by_role(
                 "group", name="Antenna position", exact=True
             ).first

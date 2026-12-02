@@ -128,8 +128,6 @@ function restoreFilters(filters) {
 
 function applyRoute(route) {
   if (!system) return;
-  if (route.view === "analytics" && system.role !== "owner")
-    return navigation.go(home, { replace: true });
   const current = new URL(navigation.prefix ? window.parent.location.href : location.href);
   const previousFilters = appliedFilters;
   const legacyKeys = [...filterFields.map(([key]) => `closet_${key}`), "closet_item", "closet_variant", "closet_view", "closet_days"];

@@ -1,6 +1,6 @@
 """Readable labels retain stable category and acquisition identities."""
 
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
 
@@ -10,7 +10,7 @@ from tests_web.test_app import login
 from tests_web.test_group_detail import prepare_group
 
 
-async def test_category_labels_and_source_facts_keep_filter_bookmarks(
+async def test_category_labels_and_source_facts_survive_filtering(
     rust_backend: RustBackend,
 ) -> None:
     record = catalog_item("example-shirt", name="Example linen shirt")
@@ -29,9 +29,8 @@ async def test_category_labels_and_source_facts_keep_filter_bookmarks(
             )
             await page.get_by_role("button", name="Search", exact=True).click()
             await expect(page.locator(".item-card")).to_have_count(1)
-            assert parse_qs(urlsplit(page.url).query)["closet_category"] == [
-                "clothing.top.shirt"
-            ]
+            assert not urlsplit(page.url).query
+            assert "clothing.top.shirt" not in page.url
             await page.get_by_role(
                 "button", name="View Example linen shirt", exact=True
             ).click()
@@ -45,6 +44,8 @@ async def test_category_labels_and_source_facts_keep_filter_bookmarks(
                 dialog.get_by_text("Purchase source", exact=True)
             ).to_have_count(0)
             await page.get_by_role("button", name="Close item details").click()
+            await expect(dialog).to_be_hidden()
+            await expect(category).to_have_value("clothing.top.shirt")
             bookmark = page.url
             await page.reload()
             await page.get_by_label("API token", exact=True).fill(
@@ -52,6 +53,8 @@ async def test_category_labels_and_source_facts_keep_filter_bookmarks(
             )
             await page.get_by_role("button", name="Connect", exact=True).click()
             await expect(page).to_have_url(bookmark)
+            await expect(category).to_have_value("")
+            await category.select_option("clothing.top.shirt")
             await expect(category.locator("option:checked")).to_have_text(
                 "Clothing / Top / Shirt"
             )

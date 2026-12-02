@@ -139,8 +139,8 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
                 "2 pieces · 2 purchases"
             )
             await expect(group.locator(".item-copy")).to_have_count(2)
-            await expect(page).to_have_url(
-                re.compile("closet_source=shop%3Aexample-atelier")
+            await expect(page.get_by_label("Source", exact=True)).to_have_value(
+                "shop:example-atelier"
             )
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > innerWidth"
