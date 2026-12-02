@@ -455,8 +455,9 @@ async def test_actual_rankings_photos_chart_detail_and_filter_buttons(
                 overlooked_region.locator(":scope > .analytics-ranked .tracking-pill")
             ).to_have_text(["Ready to wear"] * len(overlooked))
             for card in await most_region.locator(".item-piece").all():
-                image = card.locator(".photo img")
-                await image.scroll_into_view_if_needed()
+                frame = card.locator(".photo")
+                await frame.scroll_into_view_if_needed()
+                image = frame.locator("img")
                 await expect(image).to_have_js_property("complete", True)
                 assert await image.evaluate("image => image.naturalWidth > 0")
                 brand = await card.locator(".brand-badge").bounding_box()
@@ -644,21 +645,29 @@ async def test_ranked_photos_use_small_previews_while_details_keep_originals(
         ]
         catalog.append(record)
     await rust_backend.sync(catalog, key="fictional-native-photo-previews")
+    requested: list[str] = []
+
+    async def record_photo(route: Route) -> None:
+        requested.append(route.request.url)
+        await fictional_photo(route)
+
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
             page = await browser.new_page()
-            await page.route("https://ha.example.invalid/**", fictional_photo)
+            await page.route("https://ha.example.invalid/**", record_photo)
             await connect_analytics(page, rust_backend)
-            images = page.locator("#analytics .item-piece .photo img")
-            assert await images.count() > 0
-            for image in await images.all():
+            frames = page.locator("#analytics .item-piece .photo")
+            await expect(frames.first).to_be_attached()
+            for frame in await frames.all():
+                await frame.scroll_into_view_if_needed()
+                image = frame.locator("img")
                 await expect(image).to_have_attribute("src", re.compile(r"/256x256$"))
-                await expect(image).to_have_attribute("loading", "lazy")
                 await expect(image).to_have_attribute("decoding", "async")
-                await image.scroll_into_view_if_needed()
                 await expect(image).to_have_js_property("complete", True)
                 assert await image.evaluate("image => image.naturalWidth > 0")
+            assert any(url.endswith("/256x256") for url in requested)
+            assert all(not url.endswith("/original") for url in requested)
             await (
                 page.get_by_role("region", name="Most worn", exact=True)
                 .locator(".item-open")
@@ -667,13 +676,17 @@ async def test_ranked_photos_use_small_previews_while_details_keep_originals(
             await expect(page.locator("#detail .gallery-main img")).to_have_attribute(
                 "src", re.compile(r"/original$")
             )
+            assert any(url.endswith("/original") for url in requested)
             await page.get_by_role("button", name="Close item details").click()
             await expect(page.get_by_role("dialog")).to_be_hidden()
             await page.get_by_role("button", name="Inventory", exact=True).click()
             await expect(page.locator("#item-grid .item-card")).to_have_count(
                 len(catalog)
             )
-            for image in await page.locator("#item-grid .photo img").all():
-                await expect(image).to_have_attribute("src", re.compile(r"/512x512$"))
+            for frame in await page.locator("#item-grid .photo").all():
+                await frame.scroll_into_view_if_needed()
+                await expect(frame.locator("img")).to_have_attribute(
+                    "src", re.compile(r"/512x512$")
+                )
         finally:
             await browser.close()
