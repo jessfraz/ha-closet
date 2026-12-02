@@ -268,7 +268,15 @@ async def test_enrollment_fallback_and_installation_photos_stay_compact(
             for photo in await page.locator(".tag-queue-card .photo").all():
                 box = await photo.bounding_box()
                 assert box and box["height"] <= 200
-            image = page.locator(".tag-queue-card img")
+            photo = (
+                page.locator(".tag-queue-card")
+                .filter(
+                    has=page.get_by_role("heading", name="Example pictured garment")
+                )
+                .locator(".photo")
+            )
+            await photo.scroll_into_view_if_needed()
+            image = photo.locator("img")
             await expect(image).to_be_visible()
             assert await image.evaluate(
                 "image => image.complete && image.naturalWidth > 0"
