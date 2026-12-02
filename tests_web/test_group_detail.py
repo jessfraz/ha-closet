@@ -97,8 +97,10 @@ async def test_shared_image_opens_all_copies_and_restores_group_bookmark(
             await page.mouse.click(
                 photo["x"] + photo["width"] / 2, photo["y"] + photo["height"] / 2
             )
-            await expect(page).to_have_url(re.compile("closet_variant=example-variant"))
-            assert "closet_item=" not in page.url
+            await expect(page).to_have_url(
+                re.compile("#/inventory/variant/example-variant")
+            )
+            assert "/item/" not in page.url
             dialog = page.get_by_role("dialog", name="Example grouped tee")
             await expect(
                 dialog.get_by_text("5 pieces · 3 purchases", exact=True)
@@ -123,7 +125,7 @@ async def test_shared_image_opens_all_copies_and_restores_group_bookmark(
                 "button", name="Close item details", exact=True
             ).click()
             await expect(dialog).to_be_hidden()
-            assert "closet_variant=" not in page.url
+            assert "/variant/" not in page.url
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > innerWidth"
             )
@@ -166,7 +168,9 @@ async def test_same_size_is_one_row_with_distinct_acquisitions_under_source_filt
             await group.get_by_role(
                 "button", name="View all copies of Example grouped tee", exact=True
             ).click()
-            await expect(page).to_have_url(re.compile("closet_variant=example-variant"))
+            await expect(page).to_have_url(
+                re.compile("#/inventory/variant/example-variant")
+            )
             await expect(
                 page.get_by_role("dialog").get_by_text(
                     "5 pieces · 3 purchases", exact=True
@@ -177,7 +181,7 @@ async def test_same_size_is_one_row_with_distinct_acquisitions_under_source_filt
             ).to_have_count(3)
             await page.get_by_role("button", name="Close item details").click()
             assert "closet_source=shop%3Aexample-atelier" in page.url
-            assert "closet_variant=" not in page.url
+            assert "/variant/" not in page.url
         finally:
             await browser.close()
 
@@ -216,8 +220,8 @@ async def test_exact_purchase_keeps_source_price_units_history_and_back_path(
             copy_button = dialog.locator('[data-copy-id="example-998"] .copy-open')
             await copy_button.focus()
             await page.keyboard.press("Enter")
-            await expect(page).to_have_url(re.compile("closet_item=example-998"))
-            assert "closet_variant=" not in page.url
+            await expect(page).to_have_url(re.compile("#/inventory/item/example-998"))
+            assert "/variant/" not in page.url
             await expect(dialog.locator(".tracking-unit")).to_have_count(1)
             await expect(dialog.get_by_text("$64.00", exact=True)).to_be_visible()
             await expect(
@@ -250,18 +254,22 @@ async def test_exact_purchase_keeps_source_price_units_history_and_back_path(
             await expect(page).to_have_url(bookmark)
             await expect(dialog.get_by_text("$64.00", exact=True)).to_be_visible()
             await dialog.get_by_role("button", name="‹ All copies", exact=True).click()
-            await expect(page).to_have_url(re.compile("closet_variant=example-variant"))
+            await expect(page).to_have_url(
+                re.compile("#/inventory/variant/example-variant")
+            )
             await expect(dialog.locator(".item-copy")).to_have_count(3)
             await page.go_back()
             await expect(dialog).to_be_hidden()
-            assert "closet_item=" not in page.url and "closet_variant=" not in page.url
+            assert "/item/" not in page.url and "/variant/" not in page.url
             await main.click()
             await dialog.locator('[data-copy-id="example-999"] .copy-open').click()
-            await expect(page).to_have_url(re.compile("closet_item=example-999"))
+            await expect(page).to_have_url(re.compile("#/inventory/item/example-999"))
             await expect(dialog.locator(".tracking-unit")).to_have_count(3)
             await expect(dialog.get_by_text("$45.00", exact=True)).to_be_visible()
             await page.go_back()
-            await expect(page).to_have_url(re.compile("closet_variant=example-variant"))
+            await expect(page).to_have_url(
+                re.compile("#/inventory/variant/example-variant")
+            )
             await expect(dialog.locator(".item-copy")).to_have_count(3)
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > innerWidth"
@@ -292,8 +300,10 @@ async def test_missing_variant_bookmark_is_recoverable(
             await dialog.get_by_role("button", name="Close item details").click()
             await expect(dialog).to_be_hidden()
             await expect(page.locator(".item-card")).to_have_count(1)
-            assert "closet_brand=Example+label" in page.url
-            assert "closet_variant=" not in page.url
+            await expect(page.get_by_label("Brand", exact=True)).to_have_value(
+                "Example label"
+            )
+            assert "/variant/" not in page.url
         finally:
             await browser.close()
 
@@ -333,7 +343,7 @@ async def test_back_and_exact_purchase_ignore_late_variant_response(
             await expect(dialog.get_by_text("$64.00", exact=True)).to_be_visible()
             release.set()
             await page.wait_for_timeout(150)
-            await expect(page).to_have_url(re.compile("closet_item=example-998"))
+            await expect(page).to_have_url(re.compile("#/inventory/item/example-998"))
             await expect(dialog.locator(".tracking-unit")).to_have_count(1)
             await expect(dialog.locator(".group-detail")).to_have_count(0)
         finally:

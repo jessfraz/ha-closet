@@ -1,7 +1,8 @@
 """Bookmark real catalog views and browse every product photo."""
 
 import asyncio
-from urllib.parse import parse_qs, urlencode, urlsplit
+import re
+from urllib.parse import urlencode, urlsplit
 
 import pytest
 from playwright.async_api import Error, Page, Route, async_playwright, expect
@@ -22,7 +23,7 @@ async def reconnect(page: Page, backend: RustBackend) -> None:
     await expect(page.locator("#inventory-heading")).to_be_visible()
 
 
-async def test_applied_filters_bookmark_reload_and_history(
+async def test_applied_filters_stay_in_tab_and_out_of_urls(
     rust_backend: RustBackend,
 ) -> None:
     await rust_backend.sync(source_records())
@@ -43,30 +44,20 @@ async def test_applied_filters_bookmark_reload_and_history(
             assert page.url == applied_url
             await page.get_by_role("button", name="Search", exact=True).click()
             await expect(page.locator(".item-card")).to_have_count(5)
-            query = parse_qs(urlsplit(page.url).query)
-            assert query == {
-                "panel": ["keep"],
-                "closet_brand": ["Label A"],
-                "closet_category": ["clothing.top"],
-                "closet_source": ["shop:demo-atelier"],
-                "closet_q": ["piece 00"],
-            }
-            assert urlsplit(page.url).fragment == "catalog"
+            assert "closet_" not in page.url
+            assert "piece" not in page.url
             assert rust_backend.owner_token not in page.url
-            await page.reload()
-            await reconnect(page, rust_backend)
+            await page.get_by_role("link", name="Today", exact=True).click()
+            await expect(page).to_have_url(re.compile(r"#/today$"))
+            await page.go_back()
             await expect(page.locator(".item-card")).to_have_count(5)
             await expect(page.get_by_label("Search", exact=True)).to_have_value(
                 "piece 00"
             )
-            await expect(page.get_by_label("Brand", exact=True)).to_have_value(
-                "Label A"
-            )
-            await page.go_back()
-            await expect(page.locator(".item-card")).to_have_count(32)
+            await page.reload()
+            await reconnect(page, rust_backend)
             await expect(page.get_by_label("Search", exact=True)).to_have_value("")
-            await page.go_forward()
-            await expect(page.locator(".item-card")).to_have_count(5)
+            await expect(page.get_by_label("Brand", exact=True)).to_have_value("")
             assert not await page.evaluate(
                 "localStorage.length + sessionStorage.length"
             )
@@ -122,11 +113,11 @@ async def test_item_deep_link_outside_filter_and_first_page(
             await expect(dialog).to_be_visible()
             await dialog.get_by_role("button", name="Close item details").click()
             await expect(dialog).to_be_hidden()
-            assert parse_qs(urlsplit(page.url).query) == {"closet_brand": ["Label A"]}
+            assert not urlsplit(page.url).query
             await page.locator(".item-card .item-open").first.click()
             await expect(page.get_by_role("dialog")).to_be_visible()
             item_url = page.url
-            assert "closet_item=" in item_url
+            assert "/item/" in item_url
             await page.go_back()
             await expect(page.get_by_role("dialog")).to_be_hidden()
             await page.go_forward()
@@ -134,7 +125,7 @@ async def test_item_deep_link_outside_filter_and_first_page(
             assert page.url == item_url
             await page.keyboard.press("Escape")
             await expect(page.get_by_role("dialog")).to_be_hidden()
-            assert "closet_item=" not in page.url
+            assert "/item/" not in page.url
         finally:
             await browser.close()
 
@@ -157,7 +148,7 @@ async def test_missing_or_archived_deep_item_is_recoverable(
             await dialog.get_by_role("button", name="Close item details").click()
             await expect(dialog).to_be_hidden()
             await expect(page.locator(".item-card")).to_have_count(1)
-            assert "closet_item=" not in page.url
+            assert "/item/" not in page.url
         finally:
             await browser.close()
 
@@ -204,7 +195,9 @@ async def test_back_and_new_item_ignore_a_late_detail_response(
             await expect(
                 page.get_by_role("dialog", name="B fast jacket")
             ).to_be_visible()
-            assert parse_qs(urlsplit(page.url).query)["closet_item"] == ["example-fast"]
+            await expect(page).to_have_url(
+                re.compile(r"#/inventory/item/example-fast$")
+            )
         finally:
             release.set()
             await browser.close()

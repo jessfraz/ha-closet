@@ -277,7 +277,7 @@ async def test_today_omits_absent_item_facts_and_metadata_notices(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await expect(
                 page.locator(".today-controls").get_by_role("combobox")
@@ -317,7 +317,7 @@ async def test_today_is_an_explicit_attempt_not_a_get_side_effect(
                     posted.append(request.url) if request.method == "POST" else None
                 ),
             )
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await expect(
                 page.get_by_role("heading", name="No suggestions yet")
             ).to_be_visible()
@@ -392,7 +392,7 @@ async def test_successful_today_uses_real_generated_ids_and_keeps_result_inputs(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await expect(
                 page.get_by_role("heading", name="No suggestions yet")
@@ -460,7 +460,7 @@ async def test_uncertain_gateway_reply_retries_the_accepted_generation(
             page = await browser.new_page()
             await login(page, rust_backend)
             await page.route("**/v1/today/generate", gateway)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("dinner")
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             await page.get_by_role("button", name="Suggest outfits", exact=True).click()
@@ -468,8 +468,8 @@ async def test_uncertain_gateway_reply_retries_the_accepted_generation(
             await expect(retry).to_be_visible()
             await expect(page.get_by_label("Occasion", exact=True)).to_be_disabled()
             await expect(page.get_by_label("Weather", exact=True)).to_be_disabled()
-            await page.get_by_role("button", name="Inventory", exact=True).click()
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await expect(page.locator("#generation-state")).to_contain_text(
                 "not acknowledged"
             )
@@ -523,7 +523,7 @@ async def test_overlapping_today_reads_publish_only_the_latest_render(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_role("button", name="Suggest outfits", exact=True).click()
             await expect(page.locator(".suggestion")).to_have_count(1)

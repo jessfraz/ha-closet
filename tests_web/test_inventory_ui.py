@@ -177,7 +177,7 @@ async def test_photo_provenance_is_not_ui_noise_but_specific_facts_survive(
                 dialog.locator("dt").filter(has_text="Quantity")
             ).to_have_count(1)
             await page.get_by_role("button", name="Close item details").click()
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_role("button", name="Suggest outfits", exact=True).click()
             await expect(page.locator(".pieces .item-open")).to_have_count(3)

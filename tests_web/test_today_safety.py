@@ -32,7 +32,7 @@ async def test_safety_checkbox_is_explicit_restored_and_unavailable_for_bedtime(
                 viewport={"width": width, "height": 844}, is_mobile=True, has_touch=True
             )
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).tap()
+            await page.get_by_role("link", name="Today", exact=True).tap()
             safety = page.get_by_role("checkbox", name="Steel-toe footwear required")
             await expect(safety).not_to_be_checked()
             await expect(safety).to_be_enabled()
@@ -103,7 +103,7 @@ async def test_no_eligible_safety_footwear_has_no_fallback_and_off_omits_require
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             safety = page.get_by_role("checkbox", name="Steel-toe footwear required")
@@ -165,7 +165,7 @@ async def test_failed_footwear_attempt_stays_historical_after_availability_chang
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             await page.get_by_label("Steel-toe footwear required", exact=True).check()

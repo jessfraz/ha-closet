@@ -24,7 +24,7 @@ async def test_all_is_the_default_and_one_request_renders_each_eligible_group(
         try:
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await expect(page.get_by_label("Occasion", exact=True)).to_have_value("all")
             assert ha_protocol.generations == 0
             await page.get_by_label("Weather", exact=True).select_option("ignored")

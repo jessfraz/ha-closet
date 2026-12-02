@@ -61,13 +61,13 @@ async def test_filter_values_remain_readable_and_controls_align(
             await expect(
                 select.locator("..").get_by_text(brand, exact=True).last
             ).to_be_visible()
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             weather = page.get_by_label("Weather", exact=True)
             box = await weather.bounding_box()
             assert box and box["width"] >= 170
             await weather.select_option("ignored")
             await expect(weather).to_have_value("ignored")
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             category = page.get_by_label("Category", exact=True).last
             await expect(category).to_be_visible()
             box = await category.bounding_box()
@@ -258,7 +258,7 @@ async def test_enrollment_fallback_and_installation_photos_stay_compact(
             page = await browser.new_page(viewport={"width": width, "height": 900})
             await page.route("https://images.example.invalid/**", product_photo)
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             fallback = await page.locator(".enroll-photo .photo").bounding_box()
             assert fallback and fallback["height"] <= 160
             await page.get_by_role(
@@ -305,7 +305,7 @@ async def test_outfit_badges_align_across_wrapped_names(
         try:
             page = await browser.new_page(viewport={"width": width, "height": 900})
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_role("button", name="Suggest outfits").click()
             cards = page.locator(".pieces .item-piece")

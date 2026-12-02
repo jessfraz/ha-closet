@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js";
-import { createImageLoader, setNotice } from "./app-kit.js";
+import { createAppNavigation, createImageLoader, isPlainNavigationClick, setNotice } from "./app-kit.js";
 
 import { TrackingController } from "./tracking.js";
 import { AnalyticsController } from "./analytics.js";
@@ -37,16 +37,61 @@ let detailAbort = null;
 let detailRevision = 0;
 let detailClosePending = false;
 let locationInitialized = false;
-let navigationListening = false;
-const pendingLocations = [];
-// HA owns the outer route. Its documented navigate message updates that route
-// without exposing the ingress session path or writing its history directly.
-const navigationHost = (() => {
-  if (window.parent === window || !/^\/api\/hassio_ingress\/[^/]+\//.test(window.location.pathname)) return window;
-  try { if (window.parent.location.origin === window.location.origin) return window.parent; }
-  catch { /* A cross-origin embedding can still use its own document history. */ }
-  return window;
-})();
+const routeViews = ["inventory", "today", "analytics", "tags", "tracking-settings"];
+const routeId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
+const home = { view: "inventory", days: 90 };
+let lastLegacyUrl = "";
+
+function formatRoute(route) {
+  let path = `/${route.view}`;
+  if (route.view === "analytics" && route.days !== 90) path += `/${route.days}`;
+  if (route.itemId) path += `/item/${route.itemId}`;
+  if (route.variantId) path += `/variant/${route.variantId}`;
+  return path === "/inventory" ? "/" : path;
+}
+
+function parseRoute(path) {
+  if (path === "/") return home;
+  const [next, ...parts] = path.slice(1).split("/");
+  if (!routeViews.includes(next)) return null;
+  const days = next === "analytics" && ["30", "90", "365"].includes(parts[0]) ? Number(parts.shift()) : 90;
+  if (!parts.length) return { view: next, days };
+  const [kind, id] = parts;
+  if (parts.length !== 2 || !routeId.test(id) || !["item", "variant"].includes(kind)) return null;
+  return { view: next, days, [kind === "item" ? "itemId" : "variantId"]: id };
+}
+
+function legacyPath(path, url) {
+  const params = url.searchParams;
+  if (path !== "/" || !["closet_view", "closet_item", "closet_variant"].some(key => params.has(key))) return path;
+  const next = params.get("closet_view");
+  const item = params.get("closet_item");
+  const variant = params.get("closet_variant");
+  const day = params.get("closet_days");
+  return formatRoute({
+    view: routeViews.includes(next) ? next : "inventory",
+    days: ["30", "90", "365"].includes(day) ? Number(day) : 90,
+    itemId: routeId.test(item || "") ? item : null,
+    variantId: !item && routeId.test(variant || "") ? variant : null,
+  });
+}
+
+const navigation = createAppNavigation({
+  scope: "closet", parse: parseRoute, format: formatRoute,
+  fallback: (path) => {
+    const next = path.split("/")[1];
+    return routeViews.includes(next) ? { view: next, days: 90 } : home;
+  },
+  readLocal: (url) => legacyPath(url.hash.startsWith("#/") ? url.hash.slice(1) : "/", url),
+  readParent: legacyPath,
+  render: applyRoute,
+  onHostChange: updateRouteLinks,
+});
+
+function updateRouteLinks() {
+  for (const name of routeViews) byId(`${name}-tab`).href = navigation.url({ view: name, days: 90 });
+  document.querySelector(".wordmark").href = navigation.url(home);
+}
 
 class APIError extends Error {
   constructor(status, code) {
@@ -71,10 +116,6 @@ function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function navigationURL() {
-  return new URL(navigationHost.location.href);
-}
-
 function restoreFilters(filters) {
   for (const [key, id] of filterFields) {
     const control = byId(id);
@@ -85,58 +126,45 @@ function restoreFilters(filters) {
   }
 }
 
-function applyLocation(url = navigationURL(), { refresh = false } = {}) {
-  const filters = Object.fromEntries(filterFields.map(([key]) => [key, url.searchParams.get(`closet_${key}`) || ""]));
-  const itemId = url.searchParams.get("closet_item") || null;
-  const variantId = itemId ? null : url.searchParams.get("closet_variant") || null;
-  const filtersChanged = filterFields.some(([key]) => filters[key] !== appliedFilters[key]);
-  const first = !locationInitialized;
-  const nextView = ["today", "analytics", "tags", "tracking-settings"].includes(url.searchParams.get("closet_view")) ? url.searchParams.get("closet_view") : "inventory";
-  const viewChanged = nextView !== view;
-  const days = ["30", "90", "365"].includes(url.searchParams.get("closet_days")) ? Number(url.searchParams.get("closet_days")) : 90;
-  const rangeChanged = days !== analytics.days;
-  analytics.setRange(days);
-  if (first || filtersChanged) {
-    appliedFilters = filters;
-    restoreFilters(filters);
+function applyRoute(route) {
+  if (!system) return;
+  if (route.view === "analytics" && system.role !== "owner")
+    return navigation.go(home, { replace: true });
+  const current = new URL(navigation.prefix ? window.parent.location.href : location.href);
+  const previousFilters = appliedFilters;
+  const legacyKeys = [...filterFields.map(([key]) => `closet_${key}`), "closet_item", "closet_variant", "closet_view", "closet_days"];
+  if (current.href !== lastLegacyUrl && legacyKeys.some(key => current.searchParams.has(key))) {
+    lastLegacyUrl = current.href;
+    appliedFilters = Object.fromEntries(filterFields.map(([key]) => [key, current.searchParams.get(`closet_${key}`) || ""]));
+    restoreFilters(appliedFilters);
+    navigation.go(route, { replace: true });
   }
-  locationInitialized = true;
-  detailClosePending = false;
+  const first = !locationInitialized;
+  const viewChanged = route.view !== view;
+  const rangeChanged = route.days !== analytics.days;
+  analytics.setRange(route.days);
+  const itemId = route.itemId ?? null;
+  const variantId = route.variantId ?? null;
   const itemChanged = itemId !== selectedItemId || variantId !== selectedVariantId;
   selectedItemId = itemId;
   selectedVariantId = variantId;
-  if (!system) return;
-  if (first || viewChanged) showView(nextView);
-  if (first || filtersChanged || refresh) void loadInventory();
-  if (first || itemChanged || refresh) void loadDetail(itemId, variantId);
-  if (view === "analytics" && (first || viewChanged || rangeChanged || refresh)) void analytics.load();
+  locationInitialized = true;
+  detailClosePending = false;
+  if (first || viewChanged) showView(route.view);
+  if (first || previousFilters !== appliedFilters) void loadInventory();
+  if (first || itemChanged) void loadDetail(itemId, variantId);
+  if (view === "analytics" && (first || viewChanged || rangeChanged)) void analytics.load();
 }
 
 function navigate(filters, itemId, { replace = false, variantId = null, nextView = view, days = analytics.days } = {}) {
-  const url = navigationURL();
-  for (const [key] of filterFields) {
-    url.searchParams.delete(`closet_${key}`);
-    if (filters[key]) url.searchParams.set(`closet_${key}`, filters[key]);
+  const changed = filterFields.some(([key]) => filters[key] !== appliedFilters[key]);
+  if (changed) {
+    appliedFilters = filters;
+    restoreFilters(filters);
   }
-  url.searchParams.delete("closet_item");
-  url.searchParams.delete("closet_variant");
-  if (itemId) url.searchParams.set("closet_item", itemId);
-  else if (variantId) url.searchParams.set("closet_variant", variantId);
-  url.searchParams.delete("closet_view");
-  url.searchParams.delete("closet_days");
-  if (nextView !== "inventory") url.searchParams.set("closet_view", nextView);
-  if (nextView === "analytics") url.searchParams.set("closet_days", String(days));
-  const queued = navigationHost !== window && pendingLocations.length > 0;
-  if (url.href !== navigationURL().href || queued) {
-    if (navigationHost === window) {
-      const previous = object(history.state) ? history.state : {};
-      history[replace ? "replaceState" : "pushState"]({ ...previous, closetItemEntry: Boolean(itemId || variantId) && !replace, closetParentVariant: !replace ? selectedVariantId : null }, "", url);
-    } else if (pendingLocations.at(-1) !== url.href) {
-      pendingLocations.push(url.href);
-      navigationHost.postMessage({ type: "home-assistant/navigate", path: url.pathname + url.search + url.hash, options: { replace } }, url.origin);
-    }
-  }
-  applyLocation(url);
+  const result = navigation.go({ view: nextView, days, itemId, variantId }, { replace });
+  if (changed && system) void loadInventory();
+  return result;
 }
 
 function applyFilters() {
@@ -149,35 +177,7 @@ function applyFilters() {
 function closeDetail() {
   if ((!selectedItemId && !selectedVariantId) || detailClosePending) return;
   detailClosePending = true;
-  if (navigationHost === window && history.state?.closetItemEntry === true && !history.state?.closetParentVariant) history.back();
-  else navigate(appliedFilters, null, { replace: true });
-}
-
-function locationChanged(event) {
-  const url = navigationURL();
-  if (event.type === "popstate") pendingLocations.length = 0;
-  else if (pendingLocations.length) {
-    // HA processes these messages in order. An earlier identical destination
-    // cannot acknowledge the latest request or admit an intermediate close.
-    if (pendingLocations[0] !== url.href) return;
-    pendingLocations.shift();
-    if (pendingLocations.length) return;
-  }
-  if (system) applyLocation(url);
-}
-
-function startNavigation() {
-  if (navigationListening) return;
-  navigationListening = true;
-  navigationHost.addEventListener("popstate", locationChanged);
-  if (navigationHost !== window) navigationHost.addEventListener("location-changed", locationChanged);
-}
-
-function stopNavigation() {
-  navigationListening = false;
-  pendingLocations.length = 0;
-  navigationHost.removeEventListener("popstate", locationChanged);
-  if (navigationHost !== window) navigationHost.removeEventListener("location-changed", locationChanged);
+  navigation.backTo({ view, days: analytics.days });
 }
 
 async function request(path, options = {}) {
@@ -646,7 +646,7 @@ function openDetail(item) {
 }
 
 function openGroup(variantId) {
-  if (navigationHost === window && selectedItemId && history.state?.closetParentVariant === variantId) history.back();
+  if (selectedItemId) navigation.backTo({ view, days: analytics.days, variantId });
   else navigate(appliedFilters, null, { variantId });
 }
 
@@ -1012,7 +1012,8 @@ async function connect() {
   byId("analytics-tab").hidden = data.role !== "owner";
   shell.setVersion(data.version);
   shell.setStatus("App connected", "ok");
-  applyLocation(navigationURL(), { refresh: true });
+  locationInitialized = false;
+  navigation.restore();
   void tracking.refresh();
 }
 
@@ -1028,7 +1029,8 @@ function showView(next) {
   if (view !== "inventory" && listAutomatic) listAbort?.abort();
   for (const name of ["inventory", "today", "analytics", "tags", "tracking-settings"]) {
     byId(name).hidden = view !== name;
-    byId(`${name}-tab`).setAttribute("aria-pressed", String(view === name));
+    if (view === name) byId(`${name}-tab`).setAttribute("aria-current", "page");
+    else byId(`${name}-tab`).removeAttribute("aria-current");
   }
   tracking.setView(view);
   clearTimeout(pollTimer);
@@ -1071,7 +1073,7 @@ byId("login").addEventListener("submit", async (event) => {
   catch (error) { token = null; notice(errorMessage(error)); }
 });
 document.querySelector(".wordmark").addEventListener("click", (event) => {
-  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !system) return;
+  if (!isPlainNavigationClick(event) || !system) return;
   event.preventDefault();
   selectView("inventory");
 });
@@ -1089,10 +1091,11 @@ byId("category").addEventListener("change", applyFilters);
 byId("source").addEventListener("change", applyFilters);
 for (const id of ["ready", "tracking-status", "tracking-area"]) byId(id).addEventListener("change", applyFilters);
 byId("load-more").addEventListener("click", () => void loadInventory(true));
-byId("inventory-tab").addEventListener("click", () => selectView("inventory"));
-byId("today-tab").addEventListener("click", () => selectView("today"));
-byId("analytics-tab").addEventListener("click", () => selectView("analytics"));
-for (const name of ["tags", "tracking-settings"]) byId(`${name}-tab`).addEventListener("click", () => selectView(name));
+for (const name of routeViews) byId(`${name}-tab`).addEventListener("click", (event) => {
+  if (!isPlainNavigationClick(event)) return;
+  event.preventDefault();
+  selectView(name);
+});
 byId("close-detail").addEventListener("click", closeDetail);
 byId("detail").addEventListener("cancel", (event) => { event.preventDefault(); closeDetail(); });
 byId("generate").addEventListener("submit", generate);
@@ -1118,8 +1121,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && view === "inventory") observeNextPage();
 });
 const selectValues = readableSelectValues();
-window.addEventListener("pagehide", () => { selectValues.stop(); tracking.suspend(); analytics.suspend(); clearTimeout(pollTimer); stopAutoPaging(); listAbort?.abort(); detailAbort?.abort(); detailRevision += 1; stopNavigation(); });
-window.addEventListener("pageshow", () => { selectValues.start(); startNavigation(); if (system) void tracking.refresh(); if (system) applyLocation(navigationURL(), { refresh: true }); observeNextPage(); });
+window.addEventListener("pagehide", () => { selectValues.stop(); tracking.suspend(); analytics.suspend(); clearTimeout(pollTimer); stopAutoPaging(); listAbort?.abort(); detailAbort?.abort(); detailRevision += 1; });
+window.addEventListener("pageshow", () => { selectValues.start(); if (system) void tracking.refresh(); if (system) { locationInitialized = false; navigation.restore(); } observeNextPage(); });
 selectValues.start();
-startNavigation();
+updateRouteLinks();
+navigation.start();
 connect().catch((error) => { if (error instanceof APIError && error.status === 401) byId("login").hidden = false; else notice(errorMessage(error)); });

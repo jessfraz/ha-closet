@@ -71,7 +71,7 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
                 viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
             )
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).tap()
+            await page.get_by_role("link", name="Tags", exact=True).tap()
             await expect(
                 page.get_by_text("0 tagged · 4 remaining · 0 no-tag exceptions")
             ).to_be_visible()
@@ -148,7 +148,7 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
                 rust_backend.owner_token
             )
             await page.get_by_role("button", name="Connect", exact=True).click()
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await action(page, "Resume saved queue")
             resumed = after_skip["sessions"]
             assert isinstance(resumed, list) and isinstance(resumed[0], dict)
@@ -294,7 +294,7 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await action(page, "Start enrollment session")
             sessions = (await snapshot(rust_backend))["sessions"]
             assert isinstance(sessions, list) and isinstance(sessions[0], dict)
@@ -328,7 +328,7 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
                 .filter(has_text="Example reader · disconnected")
                 .first
             ).to_be_visible()
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await expect(confirm).to_be_disabled()
             await reader.observe()
             await page.get_by_role("button", name="Refresh", exact=True).click()
@@ -519,7 +519,7 @@ async def test_reader_settings_save_and_optional_installation_metadata(
             assert await page.locator("body").evaluate(
                 "node => node.scrollWidth <= innerWidth"
             )
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await page.get_by_role(
                 "button", name="Installation queue", exact=True
             ).click()
@@ -552,7 +552,7 @@ async def test_enrollment_conflict_restores_start_without_refresh(
         page = await browser.new_page()
         try:
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             start = page.get_by_role(
                 "button", name="Start enrollment session", exact=True
             )
@@ -803,7 +803,7 @@ async def test_queue_labels_distinguish_copies_and_mobile_photo_stays_compact(
             )
             await page.route("https://images.example.invalid/**", product_photo)
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).tap()
+            await page.get_by_role("link", name="Tags", exact=True).tap()
             chooser = page.get_by_label("Choose a physical piece", exact=True)
             await expect(chooser.locator("option").first).to_contain_text("size M")
             await expect(chooser.locator("option").last).to_contain_text("size L")
@@ -867,7 +867,7 @@ async def test_unsupported_borrowed_position_requires_dedicated_enrollment(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             position = page.get_by_label("Reading position", exact=True)
             await expect(position).to_have_value("")
             await expect(
@@ -887,7 +887,7 @@ async def test_unsupported_borrowed_position_requires_dedicated_enrollment(
             await expect(
                 page.get_by_role("heading", name="Tracking settings", exact=True)
             ).to_be_visible()
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             ports[0].update(role="enrollment", area_id=None)
             await command(rust_backend, {"type": "configure", "config": config})
             await reader.observe()
@@ -929,7 +929,7 @@ async def test_replacement_after_ended_queue_keeps_clicked_piece_in_same_tab(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await page.get_by_label(
                 "Choose a physical piece", exact=True
             ).select_option(cardigan_id)
@@ -950,7 +950,7 @@ async def test_replacement_after_ended_queue_keeps_clicked_piece_in_same_tab(
                 "Example leather flats"
             )
             await action(page, "End session")
-            await page.get_by_role("button", name="Inventory", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
             await page.get_by_role(
                 "button", name="View Example wool cardigan", exact=True
             ).click()
@@ -1082,7 +1082,7 @@ async def test_replace_unbind_and_undo_keep_physical_piece_identity(
             ).to_be_visible()
             after = units(await snapshot(rust_backend))
             assert len(after) == 1 and after[0]["id"] == unit_id
-            await page.get_by_role("button", name="Inventory", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
             await page.get_by_role(
                 "button", name="View Example cotton tee", exact=True
             ).click()
@@ -1169,7 +1169,7 @@ async def test_quantity_reconciliation_restores_units_without_overriding_source(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await expect(page.locator("#tag-progress")).to_contain_text(
                 "1 unallocated piece"
             )
@@ -1281,7 +1281,7 @@ async def test_legacy_unknown_quantity_cannot_claim_enrollment_complete(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await expect(
                 page.get_by_role("heading", name="The queue is complete", exact=True)
             ).to_have_count(0)
@@ -1296,7 +1296,7 @@ async def test_legacy_unknown_quantity_cannot_claim_enrollment_complete(
             ).click()
             await page.get_by_label("Confirmed physical count", exact=True).fill("2")
             await action(page, "Confirm physical count")
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await expect(page.locator("#tag-progress")).to_have_text(
                 "0 tagged · 2 remaining · 0 no-tag exceptions"
             )
@@ -1400,7 +1400,7 @@ async def test_scan_controls_leave_space_for_guidance_on_mobile(
                 viewport={"width": 320, "height": 844}, color_scheme="dark"
             )
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Tags", exact=True).click()
             await page.get_by_role("button", name=mode, exact=True).click()
             station = page.locator(".station-controls")
             await expect(station).to_be_visible()

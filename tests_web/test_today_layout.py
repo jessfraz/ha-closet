@@ -40,7 +40,7 @@ async def test_today_wrapped_source_labels_are_compact_and_follow_their_item(
                 viewport={"width": width, "height": 900}, color_scheme=theme
             )
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("everyday")
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             suggest = page.get_by_role("button", name="Suggest outfits", exact=True)
@@ -103,7 +103,7 @@ async def test_bedtime_ui_sends_sleepwear_occasion_and_keeps_the_saved_result(
         try:
             page = await browser.new_page()
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Occasion", exact=True).select_option("bedtime")
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             assert ha_protocol.generations == 0
@@ -148,7 +148,7 @@ async def test_single_piece_sleepwear_stays_proportional_to_other_looks(
                 viewport={"width": width, "height": 900}, color_scheme="dark"
             )
             await login(page, rust_backend)
-            await page.get_by_role("button", name="Today", exact=True).click()
+            await page.get_by_role("link", name="Today", exact=True).click()
             await page.get_by_label("Weather", exact=True).select_option("ignored")
             await page.get_by_role("button", name="Suggest outfits", exact=True).click()
             bedtime = page.get_by_role("region", name="Bedtime", exact=True)

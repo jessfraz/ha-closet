@@ -27,11 +27,11 @@
       </form>
       <div id="app" hidden>
         <nav class="view-switch" aria-label="Closet views">
-          <button id="inventory-tab" type="button" aria-pressed="true">Inventory</button>
-          <button id="today-tab" type="button" aria-pressed="false">Today</button>
-          <button id="analytics-tab" type="button" aria-pressed="false">Analytics</button>
-          <button id="tags-tab" type="button" aria-pressed="false">Tags</button>
-          <button id="tracking-settings-tab" type="button" aria-pressed="false">Tracking settings</button>
+          <a id="inventory-tab" href="./" aria-current="page">Inventory</a>
+          <a id="today-tab" href="#/today">Today</a>
+          <a id="analytics-tab" href="#/analytics">Analytics</a>
+          <a id="tags-tab" href="#/tags">Tags</a>
+          <a id="tracking-settings-tab" href="#/tracking-settings">Tracking settings</a>
         </nav>
         <section id="inventory" aria-labelledby="inventory-heading">
           <div class="page-heading"><div><p class="eyebrow">YOUR CATALOG</p><h1 id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
