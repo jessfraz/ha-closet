@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js";
-import { setNotice } from "./app-kit.js";
+import { createImageLoader, setNotice } from "./app-kit.js";
 
 import { TrackingController } from "./tracking.js";
 import { AnalyticsController } from "./analytics.js";
@@ -247,43 +247,38 @@ function nativePreviewURL(value, size) {
   return url.href;
 }
 
-function photo(item, index = 0, presentation = "card") {
-  const wrapper = element("div", "photo");
+const photos = createImageLoader();
+
+function croppedPhoto(image, crop) {
+  const units = 10000;
+  const viewport = element("div", "photo-crop");
+  viewport.style.setProperty("--crop-aspect", String(image.naturalWidth * crop.width / (image.naturalHeight * crop.height)));
+  image.style.width = `${100 * units / crop.width}%`;
+  image.style.height = `${100 * units / crop.height}%`;
+  image.style.left = `${-100 * crop.x / crop.width}%`;
+  image.style.top = `${-100 * crop.y / crop.height}%`;
+  viewport.append(image);
+  return viewport;
+}
+
+function photo(item, index = 0, presentation = "card", onError) {
   const reference = Array.isArray(item.images) ? item.images[index] : null;
   const url = object(reference) ? safeLink(reference.url) : null;
-  const placeholder = () => { wrapper.classList.add("photo-empty"); wrapper.replaceChildren(element("span", "photo-placeholder", "No photo")); };
-  if (!url) { placeholder(); return wrapper; }
-  const image = document.createElement("img");
-  image.alt = item.name || "Item";
-  image.referrerPolicy = "no-referrer";
-  image.decoding = "async";
-  image.loading = presentation === "detail" ? "eager" : "lazy";
-  if (presentation === "detail") image.fetchPriority = "high";
-  image.addEventListener("error", () => {
-    if (image.src !== url) image.src = url;
-    else placeholder();
+  const crop = object(reference?.crop) ? reference.crop : null;
+  const detail = presentation === "detail";
+  // A tight garment crop needs original pixels, even at thumbnail size.
+  const galleryThumbnail = presentation === "gallery-thumbnail";
+  const size = galleryThumbnail || presentation === "thumbnail" ? 256 : 512;
+  const source = url && !detail && !crop ? nativePreviewURL(url, size) : url;
+  const frame = photos.frame({
+    source, fallbackUrl: source !== url ? url : undefined,
+    alt: galleryThumbnail ? "" : item.name || "Item",
+    eager: detail || presentation === "first",
+    emptyText: "No photo", errorText: "Photo unavailable", onError,
+    present: crop ? image => croppedPhoto(image, crop) : undefined,
   });
-  const crop = reference.crop;
-  if (object(crop)) {
-    image.addEventListener("load", () => {
-      const units = 10000;
-      const viewport = element("div", "photo-crop");
-      viewport.style.setProperty("--crop-aspect", String(image.naturalWidth * crop.width / (image.naturalHeight * crop.height)));
-      image.style.width = `${100 * units / crop.width}%`;
-      image.style.height = `${100 * units / crop.height}%`;
-      image.style.left = `${-100 * crop.x / crop.width}%`;
-      image.style.top = `${-100 * crop.y / crop.height}%`;
-      viewport.append(image);
-      wrapper.replaceChildren(viewport);
-    }, { once: true });
-  }
-  // Tight source crops need the original pixels; a whole-image thumbnail could
-  // leave too little resolution for the visible garment. Native previews retain
-  // aspect ratio, transparency and color profiles, and share HA's image cache.
-  image.src = presentation === "detail" || object(crop)
-    ? url : nativePreviewURL(url, presentation === "thumbnail" ? 256 : 512);
-  wrapper.append(image);
-  return wrapper;
+  frame.className = "photo";
+  return frame;
 }
 
 // Native selects keep their keyboard and touch behavior. When a selected label
@@ -492,7 +487,7 @@ function renderCopies(card, item, group) {
   card.append(copyList(item, group.copies));
 }
 
-function inventoryCard(item, group) {
+function inventoryCard(item, group, first) {
   const key = group ? `variant:${group.identity.variant_id}` : `item:${item.id}`;
   const grouped = group && (group.copies.length > 1 || group.quantity > 1);
   const existing = inventoryCards.get(key);
@@ -505,7 +500,7 @@ function inventoryCard(item, group) {
     }
     return existing.card;
   }
-  const card = itemCard(item, false, "card", group?.identity.variant_id);
+  const card = itemCard(item, false, first ? "first" : "card", group?.identity.variant_id);
   if (grouped) {
     card.querySelector(":scope > .tracking-pill")?.remove();
     card.querySelector(":scope > .item-badges")?.remove();
@@ -610,12 +605,8 @@ async function loadInventory(append = false, { automatic = false } = {}) {
       items.set(item.id, item);
       const group = typeof item.identity?.variant_id === "string" ? groups.get(item.identity.variant_id) : null;
       if (item.identity && !group) throw new APIError(200, "invalid_response");
-      const card = inventoryCard(item, group);
+      const card = inventoryCard(item, group, !append && firstAddedButton === null);
       if (card.isConnected) { existingButton ||= card.querySelector(".item-open"); continue; }
-      if (!append && firstAddedButton === null) {
-        const image = card.querySelector("img");
-        if (image) { image.loading = "eager"; image.fetchPriority = "high"; }
-      }
       firstAddedButton ||= card.querySelector(".item-open");
       byId("item-grid").append(card);
     }
@@ -706,7 +697,8 @@ function gallery(item) {
   let selected = 0;
   const select = (index, focus = false) => {
     selected = (index + references.length) % references.length || 0;
-    const picture = photo(item, selected, "detail");
+    let originalLink;
+    const picture = photo(item, selected, "detail", () => originalLink?.remove());
     main.replaceChildren(picture);
     information.replaceChildren();
     const reference = references[selected];
@@ -717,7 +709,7 @@ function gallery(item) {
         const link = element("a", "reference-link", reference.source_url ? "View product ↗" : "Open photo ↗");
         link.href = source; link.target = "_blank"; link.rel = "noopener noreferrer";
         information.append(link);
-        if (!reference.source_url) picture.querySelector("img")?.addEventListener("error", () => link.remove(), { once: true });
+        if (!reference.source_url) originalLink = link;
       }
     }
     counter.textContent = `${selected + 1} of ${references.length}`;
@@ -744,9 +736,7 @@ function gallery(item) {
     references.forEach((reference, index) => {
       const button = element("button", "photo-thumbnail");
       button.type = "button"; button.setAttribute("aria-label", `Show photo ${index + 1}`);
-      const preview = photo(item, index, "thumbnail");
-      const image = preview.querySelector("img");
-      if (image) image.alt = "";
+      const preview = photo(item, index, "gallery-thumbnail");
       button.append(preview);
       button.addEventListener("click", () => select(index));
       thumbnails.push(button); strip.append(button);

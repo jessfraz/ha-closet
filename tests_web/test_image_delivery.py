@@ -142,7 +142,7 @@ async def test_failed_native_preview_falls_back_once_to_original(
             await login(page, rust_backend)
             photo = page.locator(".item-card .photo")
             if original_fails:
-                await expect(photo.get_by_text("No photo", exact=True)).to_be_visible()
+                await expect(photo.get_by_text("Photo unavailable", exact=True)).to_be_visible()
             else:
                 await expect(photo.locator("img")).to_have_js_property(
                     "naturalHeight", 2560
