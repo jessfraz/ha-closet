@@ -38,8 +38,8 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 .photo > img { min-width: 0; min-height: 0; }
 .photo-crop { position: relative; overflow: hidden; width: min(100%, calc(100% * var(--crop-aspect) / var(--photo-aspect))); aspect-ratio: var(--crop-aspect); }
 .photo-crop img { position: absolute; max-width: none; }
-.photo-placeholder { padding: 18px; color: var(--muted); font: 12px/1.6 var(--mono); text-align: center; }
-.photo-empty { background: var(--soft); border: 1px dashed var(--line); }
+.photo .kit-image-label { padding: 18px; color: var(--muted); font: 12px/1.6 var(--mono); text-align: center; }
+.photo:is([data-image-state="empty"], [data-image-state="error"]) { background: var(--soft); border: 1px dashed var(--line); }
 .item-name { display: block; font-size: 14px; font-weight: 550; line-height: 1.5; margin-top: 6px; }
 .photo + .item-name { margin-top: 12px; }
 .item-badges { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px; margin-top: 0; padding-top: 8px; }
@@ -119,7 +119,7 @@ dd { margin: 0; }
 .detail-notes p { margin-top: 8px; }
 .reference-link { font-size: 12px; line-height: 1.7; margin-top: 8px; display: inline-block; }
 .detail-gallery { min-width: 0; }
-.detail-gallery .photo-empty, .enroll-photo .photo-empty { aspect-ratio: auto; height: 120px; border: 1px dashed var(--line); background: transparent; }
+.detail-gallery .photo:is([data-image-state="empty"], [data-image-state="error"]), .enroll-photo .photo:is([data-image-state="empty"], [data-image-state="error"]) { aspect-ratio: auto; height: 120px; border: 1px dashed var(--line); background: transparent; }
 .gallery-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .gallery-controls button { min-width: 44px; padding: 8px 12px; }
 .gallery-counter { color: var(--muted); font: 12px/1.6 var(--mono); }
@@ -127,7 +127,7 @@ dd { margin: 0; }
 .photo-thumbnail { flex: 0 0 56px; min-width: 0; padding: 3px; background: transparent; border: 1px solid var(--line); }
 .photo-thumbnail[aria-pressed="true"] { border: 2px solid var(--ink); padding: 2px; }
 .photo-thumbnail .photo { border-radius: 3px; }
-.photo-thumbnail .photo-placeholder { font: 9px/1.3 var(--mono); padding: 3px; }
+.photo-thumbnail .photo .kit-image-label { font: 9px/1.3 var(--mono); padding: 3px; }
 @media (hover: hover) and (pointer: fine) {
   button.danger:not(:disabled):hover { background: var(--danger-soft); }
   button.item-open:not(:disabled):hover, .copy-open:not(:disabled):hover, .all-copies:not(:disabled):hover { background: transparent; }

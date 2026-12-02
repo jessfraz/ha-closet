@@ -251,7 +251,7 @@ async def test_gallery_switches_photos_with_keyboard_and_survives_a_failed_image
             await page.keyboard.press("ArrowRight")
             await expect(counter).to_have_text("3 of 3")
             await expect(
-                dialog.locator(".gallery-main").get_by_text("No photo", exact=True)
+                dialog.locator(".gallery-main").get_by_text("Photo unavailable", exact=True)
             ).to_be_visible()
             await expect(
                 dialog.get_by_role("button", name="Show photo 3", exact=True)
@@ -309,7 +309,8 @@ async def test_single_or_missing_photo_has_no_redundant_gallery_controls(
                 dialog.locator(".gallery-counter, .photo-thumbnail")
             ).to_have_count(0)
             if mode != "single":
-                await expect(dialog.get_by_text("No photo", exact=True)).to_be_visible()
+                message = "No photo" if mode == "missing" else "Photo unavailable"
+                await expect(dialog.get_by_text(message, exact=True)).to_be_visible()
                 await expect(
                     dialog.get_by_role("link", name="Open photo")
                 ).to_have_count(0)

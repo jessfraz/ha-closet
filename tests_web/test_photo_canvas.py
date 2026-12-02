@@ -96,7 +96,7 @@ async def test_white_photo_canvas_preserves_pixels_in_every_view(
                 "background-color",
                 "rgb(240, 240, 238)" if theme == "light" else "rgb(44, 47, 49)",
             )
-            ink = await placeholder.locator(".photo-placeholder").evaluate(
+            ink = await placeholder.locator(".kit-image-label").evaluate(
                 "element => getComputedStyle(element).color"
             )
             background = await placeholder.evaluate(
