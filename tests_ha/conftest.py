@@ -32,6 +32,7 @@ class HAProtocol:
 
     origin: str = ""
     generations: int = 0
+    generation_reply: web.Response | None = None
     forecasts: int = 0
     last_context: JsonObjectType | None = None
     last_schema: JsonObjectType | None = None
@@ -65,6 +66,8 @@ class HAProtocol:
 
     async def generate(self, request: web.Request) -> web.Response:
         self.generations += 1
+        if self.generation_reply is not None:
+            return self.generation_reply
         payload: JsonObjectType = await request.json()
         instructions = payload.get("instructions")
         assert isinstance(instructions, str)

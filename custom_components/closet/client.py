@@ -7,11 +7,9 @@ from homeassistant.util.json import JsonObjectType, json_loads_object
 
 from ._app_kit.origin import InvalidBackendURL as InvalidBackendURL
 from ._app_kit.origin import normalize_backend_url as normalize_backend_url
+from ._app_kit.transport import ResponseTooLarge as ResponseTooLarge
+from ._app_kit.transport import read_bounded
 from .const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT_SECONDS
-
-
-class ResponseTooLarge(ValueError):
-    """The backend exceeded the adapter response limit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,14 +76,10 @@ class ClosetClient:
             allow_redirects=False,
             timeout=ClientTimeout(total=REQUEST_TIMEOUT_SECONDS),
         ) as response:
-            payload = bytearray()
-            async for chunk in response.content.iter_chunked(16 * 1024):
-                payload.extend(chunk)
-                if len(payload) > MAX_RESPONSE_BYTES:
-                    raise ResponseTooLarge
+            payload = await read_bounded(response.content, MAX_RESPONSE_BYTES)
             public_headers = {
                 key: response.headers[key]
                 for key in ("Content-Type", "ETag", "Retry-After", "Cache-Control")
                 if key in response.headers
             }
-            return BackendResponse(response.status, bytes(payload), public_headers)
+            return BackendResponse(response.status, payload, public_headers)

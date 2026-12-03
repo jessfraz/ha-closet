@@ -876,6 +876,7 @@ function generationMessage(generation) {
   const messages = {
     today_unconfigured: "Today isn't configured. Inventory still works.",
     weather_unavailable: "Weather is unavailable. Choose Ignore forecast to explicitly request a non-weather suggestion.",
+    model_rate_limited: "The outfit assistant reached its request limit. Try again later.",
     model_unavailable: "The configured outfit assistant is unavailable. Inventory still works.",
     timeout: "The request timed out. Upstream processing may still finish; it will not be retried automatically.",
     generation_timeout: "The request timed out. Upstream processing may still finish; it will not be retried automatically.",
@@ -884,6 +885,12 @@ function generationMessage(generation) {
     generation_context_changed: "The day, configuration or inventory changed during the request. No result was published as current.",
     insufficient_inventory: "There are not enough eligible pieces for a complete outfit.",
     no_eligible_footwear: "The last attempt found no available steel-toe footwear. Try again after availability changes.",
+    no_outfit_suggested: "The outfit assistant returned no outfits for this request.",
+    invalid_catalog: "The inventory could not be prepared for an outfit suggestion.",
+    invalid_timezone: "Check the Closet time zone before requesting new outfits.",
+    catalog_too_large: "Too many pieces matched this request. Try a more specific occasion.",
+    referenced_items_changed: "A suggested piece changed during the request. Request new outfits to use the current inventory.",
+    referenced_items_unavailable: "A suggested piece became unavailable. Request new outfits to use the current inventory.",
     invalid_model_output: "The assistant returned a combination that did not pass validation.",
   };
   return messages[generation.error_code] || "The last attempt did not complete. A new request is a deliberate new attempt.";
