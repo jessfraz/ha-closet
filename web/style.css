@@ -105,6 +105,8 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 #login label { margin-bottom: 6px; }
 #login input { width: 100%; margin-bottom: 12px; }
 #detail { width: min(760px, calc(100% - 2 * var(--dialog-inset))); }
+#detail .dialog-heading > div { min-width: 0; overflow-wrap: anywhere; }
+#close-detail { flex: none; }
 #detail-content { padding-block-start: var(--space-4); }
 #filters { margin-block: var(--space-6); }
 .detail-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 24px; }
