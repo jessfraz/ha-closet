@@ -1,6 +1,6 @@
 [package]
 name = "closet"
-version = "0.4.17"
+version = "0.4.18"
 edition = "2024"
 license = "MIT"
 description = "A wardrobe inventory for Home Assistant"
@@ -16,7 +16,8 @@ name = "ha-closet"
 path = "src/bin/ha-closet.rs"
 
 [dependencies]
-ha-app-ui = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.14" }
+ha-app-kit-runtime = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.15" }
+ha-app-ui = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.15" }
 anyhow = "1"
 base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"] }
@@ -51,6 +52,9 @@ toml = "1"
 url = "2"
 uuid = { version = "1", features = ["serde", "v7"] }
 
+[build-dependencies]
+ha-app-ui = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.15" }
+
 [dev-dependencies]
-ha-app-kit-ha = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.14" }
+ha-app-kit-ha = { git = "https://github.com/jessfraz/ha-app-kit", tag = "v0.1.15" }
 tempfile = "3"
