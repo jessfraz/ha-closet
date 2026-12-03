@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
-import { createAppNavigation, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+import { createAppNavigation, createFilterToolbar, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 import { TrackingController } from "./tracking.js?v=__HA_APP_ASSET_ID__";
 import { AnalyticsController } from "./analytics.js?v=__HA_APP_ASSET_ID__";
@@ -117,6 +117,15 @@ function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+const inventoryFilters = createFilterToolbar(byId("inventory-filter-options"), {
+  clear: byId("clear-inventory-filters"),
+  onClear() {
+    byId("search").focus();
+    restoreFilters(Object.fromEntries(filterFields.map(([key]) => [key, ""])));
+    applyFilters();
+  },
+});
+
 function restoreFilters(filters) {
   for (const [key, id] of filterFields) {
     const control = byId(id);
@@ -125,6 +134,7 @@ function restoreFilters(filters) {
     }
     control.value = filters[key];
   }
+  inventoryFilters.update(Object.values(filters).filter(Boolean).length);
 }
 
 function applyRoute(route, opener) {
@@ -627,7 +637,6 @@ async function loadInventory(append = false, { automatic = false } = {}) {
     byId("inventory-empty").hidden = data.total !== 0;
     byId("inventory-empty").querySelector("h2").textContent = data.scope_total === 0 ? "No items yet" : "No matching items";
     byId("inventory-empty").querySelector("p").textContent = data.scope_total === 0 ? "Sync a TOML catalog to fill the closet." : "Try another search or clear the filters.";
-    byId("clear-inventory-filters").hidden = data.scope_total === 0 || !Object.values(appliedFilters).some(Boolean);
     byId("inventory-count").textContent = `${data.total} ${data.total === 1 ? "item" : "items"}${data.total !== data.scope_total ? ` · ${data.scope_total} in inventory` : ""}`;
     fillOptions(byId("brand"), data.facets.brands || [], "All brands");
     fillOptions(byId("category"), data.facets.categories || [], "All categories", categoryLabel);
@@ -1116,11 +1125,6 @@ byId("refresh").addEventListener("click", async () => {
   if (selectedItemId || selectedVariantId) void loadDetail(selectedItemId, selectedVariantId);
 });
 byId("filters").addEventListener("submit", (event) => { event.preventDefault(); applyFilters(); });
-byId("clear-inventory-filters").addEventListener("click", () => {
-  restoreFilters(Object.fromEntries(filterFields.map(([key]) => [key, ""])));
-  applyFilters();
-  byId("search").focus();
-});
 byId("brand").addEventListener("change", applyFilters);
 byId("category").addEventListener("change", applyFilters);
 byId("source").addEventListener("change", applyFilters);

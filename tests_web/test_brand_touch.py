@@ -33,6 +33,7 @@ async def test_touch_badges_filter_the_catalog_without_focusing_native_selects(
             )
             await login(page, rust_backend)
             await page.get_by_label("Search", exact=True).fill("Example top")
+            await page.locator("#filters summary").tap()
             await page.get_by_label("Category", exact=True).select_option(
                 "clothing.top"
             )

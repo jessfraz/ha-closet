@@ -36,31 +36,27 @@ async def test_filter_values_remain_readable_and_controls_align(
         try:
             page = await browser.new_page(viewport={"width": width, "height": 900})
             await login(page, rust_backend)
-            search = await page.get_by_label("Search", exact=True).bounding_box()
+            search = page.get_by_label("Search", exact=True)
             select = page.get_by_label("Brand", exact=True)
-            box = await select.bounding_box()
-            assert search and box
-            assert abs(search["height"] - box["height"]) <= 1
-            if width == 1100:
-                assert abs(search["y"] - box["y"]) <= 1
-                action = await page.get_by_role(
-                    "button", name="Search", exact=True
-                ).bounding_box()
-                fields = [
-                    await control.bounding_box()
-                    for control in await page.locator(
-                        "#filters input:visible, #filters select:visible"
-                    ).all()
-                ]
-                assert action and any(
-                    field and abs(field["y"] - action["y"]) <= 1 for field in fields
-                ), "Search action must align with the controls in its wrapped row"
-            else:
-                await assert_mobile_search_action(page.locator("#filters"))
+            disclosure = page.locator("#filters summary")
+            clear = page.get_by_role("button", name="Clear filters")
+            await expect(search).to_be_visible()
+            await expect(clear).to_be_hidden()
+            if width < 620:
+                await expect(select).to_be_hidden()
+                await disclosure.click()
+            await expect(select).to_be_visible()
             await select.select_option(brand)
-            await expect(
-                select.locator("..").get_by_text(brand, exact=True).last
-            ).to_be_visible()
+            await expect(disclosure).to_have_text("Filters (1)")
+            await expect(page.locator(".item-card")).to_have_count(1)
+            await expect(clear).to_be_visible()
+            await expect(select).to_have_value(brand)
+            await disclosure.click()
+            await expect(select).to_be_hidden()
+            await clear.click()
+            await expect(disclosure).to_have_text("Filters")
+            await expect(clear).to_be_hidden()
+            await expect(search).to_be_focused()
             await page.get_by_role("link", name="Today", exact=True).click()
             weather = page.get_by_label("Weather", exact=True)
             box = await weather.bounding_box()
