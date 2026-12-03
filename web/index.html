@@ -37,17 +37,25 @@
           <div class="page-heading"><div><p class="eyebrow">YOUR CATALOG</p><h1 id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
           <div id="tracking-health" class="tracking-health" role="status" hidden></div>
           <div class="catalog-note"><details><summary>Update the catalog</summary><p class="muted">Edit your TOML catalog, then sync it with its local photos in one command.</p><pre><code>ha-closet inventory sync --input wardrobe.toml</code></pre></details></div>
-          <form id="filters" class="filters" role="search">
-            <label class="search-field" for="search">Search<input id="search" type="search" placeholder="Brand, item, or SKU" maxlength="200"></label>
-            <div class="field"><label for="brand">Brand</label><select id="brand"><option value="">All brands</option></select></div>
-            <div class="field"><label for="category">Category</label><select id="category"><option value="">All categories</option></select></div>
-            <div class="field"><label for="source">Source</label><select id="source"><option value="">All sources</option></select></div>
-            <div class="field" data-tracking-filter hidden><label for="ready">Readiness</label><select id="ready"><option value="">Any readiness</option><option value="true">Ready to wear</option></select></div>
-            <div class="field" data-tracking-filter hidden><label for="tracking-status">Status</label><select id="tracking-status"><option value="">All statuses</option></select></div>
-            <div class="field" data-tracking-filter hidden><label for="tracking-area">Area</label><select id="tracking-area"><option value="">All areas</option></select></div>
-            <button type="submit" class="quiet">Search</button>
+          <form id="filters" class="kit-filter-toolbar" role="search">
+            <div class="kit-filter-search">
+              <label for="search">Search<input id="search" type="search" placeholder="Brand, item, or SKU" maxlength="200"></label>
+              <button type="submit" class="quiet">Search</button>
+            </div>
+            <button id="clear-inventory-filters" class="quiet" type="button" hidden>Clear filters</button>
+            <details id="inventory-filter-options">
+              <summary>Filters</summary>
+              <div class="kit-filter-fields">
+                <div class="field"><label for="brand">Brand</label><select id="brand"><option value="">All brands</option></select></div>
+                <div class="field"><label for="category">Category</label><select id="category"><option value="">All categories</option></select></div>
+                <div class="field"><label for="source">Source</label><select id="source"><option value="">All sources</option></select></div>
+                <div class="field" data-tracking-filter hidden><label for="ready">Readiness</label><select id="ready"><option value="">Any readiness</option><option value="true">Ready to wear</option></select></div>
+                <div class="field" data-tracking-filter hidden><label for="tracking-status">Status</label><select id="tracking-status"><option value="">All statuses</option></select></div>
+                <div class="field" data-tracking-filter hidden><label for="tracking-area">Area</label><select id="tracking-area"><option value="">All areas</option></select></div>
+              </div>
+            </details>
           </form>
-          <div id="inventory-empty" class="empty" hidden><h2>No items yet</h2><p class="muted">Sync a TOML catalog to fill the closet.</p><button id="clear-inventory-filters" class="quiet" type="button" hidden>Clear filters</button></div>
+          <div id="inventory-empty" class="empty" hidden><h2>No items yet</h2><p class="muted">Sync a TOML catalog to fill the closet.</p></div>
           <div id="item-grid" class="item-grid"></div>
           <button id="load-more" type="button" class="quiet" hidden>Load more</button>
           <div id="page-sentinel" aria-hidden="true" hidden></div>

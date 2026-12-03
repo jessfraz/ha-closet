@@ -325,6 +325,7 @@ async def test_empty_inventory_can_clear_submitted_search_and_facets(
             page = await browser.new_page(viewport={"width": 390, "height": 844})
             await connect_at(page, rust_backend)
             search = page.get_by_label("Search", exact=True)
+            await page.locator("#filters summary").click()
             brand = page.get_by_label("Brand", exact=True)
             await brand.select_option("Label A")
             await search.fill("no fictional garment matches this")
