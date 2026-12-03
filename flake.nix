@@ -16,11 +16,11 @@
     ...
   }: let
     systems = ["aarch64-darwin" "aarch64-linux" "x86_64-linux"];
-    # Shared UI and companion crates must resolve to one tagged Git source.
+    # Shared App Kit crates must resolve to one tagged Git source.
     kitSources = nixpkgs.lib.unique (
       map (package: package.source or "") (
         builtins.filter
-          (package: builtins.elem package.name ["ha-app-ui" "ha-app-kit-ha"])
+          (package: builtins.elem package.name ["ha-app-ui" "ha-app-kit-ha" "ha-app-kit-runtime"])
           (builtins.fromTOML (builtins.readFile ./Cargo.lock)).package
       )
     );
@@ -51,6 +51,7 @@
           root = ./.;
           fileset = pkgs.lib.fileset.unions [
             ./Cargo.toml
+            ./build.rs
             ./Cargo.lock
             ./src
             ./migrations

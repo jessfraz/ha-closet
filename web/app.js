@@ -1,10 +1,10 @@
 "use strict";
 
-import { shell } from "./shell.js";
+import { shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
 import { createAppNavigation, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
-import { TrackingController } from "./tracking.js";
-import { AnalyticsController } from "./analytics.js";
+import { TrackingController } from "./tracking.js?v=__HA_APP_ASSET_ID__";
+import { AnalyticsController } from "./analytics.js?v=__HA_APP_ASSET_ID__";
 
 // The token belongs to this tab only. The JSON file, not this UI, owns the catalog.
 const byId = (id) => document.getElementById(id);
@@ -92,9 +92,6 @@ const navigation = createAppNavigation({
 function updateRouteLinks() {
   for (const name of routeViews) byId(`${name}-tab`).href = navigation.url({ view: name, days: 90 });
   document.querySelector(".wordmark").href = navigation.url(home);
-  for (const link of document.querySelectorAll("a[data-closet-record]")) {
-    link.href = navigation.url(recordRoute(link));
-  }
 }
 
 class APIError extends Error {
@@ -383,12 +380,7 @@ function recordLink(className, label, id, variant = false) {
   const link = element("a", className, label);
   link.dataset.closetRecord = "";
   link.dataset[variant ? "closetVariantId" : "closetItemId"] = id;
-  link.href = navigation.url(recordRoute(link));
-  link.addEventListener("click", (event) => {
-    if (!isPlainNavigationClick(event)) return;
-    event.preventDefault();
-    navigation.go(recordRoute(link), { opener: link });
-  });
+  navigation.bindLink(link, () => recordRoute(link));
   return link;
 }
 
