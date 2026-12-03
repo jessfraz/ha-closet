@@ -1,43 +1,17 @@
 """Bounded, fixed-destination HTTP transport to Closet."""
 
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 
 from aiohttp import ClientSession, ClientTimeout
 from homeassistant.util.json import JsonObjectType, json_loads_object
 
+from ._app_kit.origin import InvalidBackendURL as InvalidBackendURL
+from ._app_kit.origin import normalize_backend_url as normalize_backend_url
 from .const import MAX_RESPONSE_BYTES, REQUEST_TIMEOUT_SECONDS
-
-
-class InvalidBackendURL(ValueError):
-    """The backend must be an HTTP origin without credentials or a path."""
 
 
 class ResponseTooLarge(ValueError):
     """The backend exceeded the adapter response limit."""
-
-
-def normalize_backend_url(value: str) -> str:
-    """Accept an explicit origin, never a caller-selected request destination."""
-    try:
-        parsed = urlsplit(value)
-        port = parsed.port
-    except ValueError as err:
-        raise InvalidBackendURL from err
-    if (
-        parsed.scheme not in {"http", "https"}
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.path not in {"", "/"}
-        or parsed.query
-        or parsed.fragment
-        or any(character.isspace() for character in value)
-        or "\\" in value
-        or port == 0
-    ):
-        raise InvalidBackendURL
-    return value.rstrip("/")
 
 
 @dataclass(frozen=True, slots=True)

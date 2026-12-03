@@ -328,7 +328,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "closet"
-version = "0.4.16"
+version = "0.4.17"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -927,13 +927,13 @@ dependencies = [
 
 [[package]]
 name = "ha-app-kit-ha"
-version = "0.1.12"
-source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.12#40d016c52064b8efdda784e73b491d8fce9942ba"
+version = "0.1.14"
+source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.14#a4fc48ebe946264cf491321327d9b1ad83da35c0"
 
 [[package]]
 name = "ha-app-ui"
-version = "0.1.12"
-source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.12#40d016c52064b8efdda784e73b491d8fce9942ba"
+version = "0.1.14"
+source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.14#a4fc48ebe946264cf491321327d9b1ad83da35c0"
 
 [[package]]
 name = "hashbrown"

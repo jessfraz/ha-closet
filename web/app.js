@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js";
-import { createAppNavigation, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js";
+import { createAppNavigation, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 import { TrackingController } from "./tracking.js";
 import { AnalyticsController } from "./analytics.js";
