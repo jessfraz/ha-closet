@@ -10,6 +10,38 @@ from tests_web.test_app import login
 from tests_web.test_group_detail import prepare_group
 
 
+async def test_long_item_name_leaves_the_close_label_inside_its_button(
+    rust_backend: RustBackend,
+) -> None:
+    name = "Example limited edition Supercalifragilisticexpialidocious overcoat"
+    await rust_backend.sync([catalog_item(name=name)])
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page(viewport={"width": 320, "height": 568})
+            await login(page, rust_backend)
+            await page.get_by_role("link", name=f"View {name}", exact=True).click()
+            dialog = page.get_by_role("dialog", name=name, exact=True)
+            close = dialog.get_by_role("button", name="Close item details")
+            await expect(close).to_be_visible()
+            assert await close.evaluate(
+                """button => {
+                    const text = document.createRange();
+                    text.selectNodeContents(button);
+                    const label = text.getBoundingClientRect();
+                    const box = button.getBoundingClientRect();
+                    const title = document.querySelector('#detail-title');
+                    return label.left >= box.left && label.right <= box.right &&
+                        title.getBoundingClientRect().right <= box.left &&
+                        box.right <= innerWidth;
+                }"""
+            ), "The full Close label must fit its button alongside the item name"
+            await close.click()
+            await expect(dialog).to_be_hidden()
+        finally:
+            await browser.close()
+
+
 async def test_category_labels_and_source_facts_survive_filtering(
     rust_backend: RustBackend,
 ) -> None:
