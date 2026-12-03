@@ -32,7 +32,7 @@ async def test_category_labels_and_source_facts_survive_filtering(
             assert not urlsplit(page.url).query
             assert "clothing.top.shirt" not in page.url
             await page.get_by_role(
-                "button", name="View Example linen shirt", exact=True
+                "link", name="View Example linen shirt", exact=True
             ).click()
             dialog = page.get_by_role("dialog")
             await expect(dialog.get_by_text("Source", exact=True)).to_be_visible()
@@ -81,7 +81,7 @@ async def test_purchase_sources_follow_status_in_cards_and_group_details(
             for expanded in (False, True):
                 if expanded:
                     await group.get_by_role(
-                        "button", name="View all copies of Example grouped tee"
+                        "link", name="View all copies of Example grouped tee"
                     ).click()
                 root = dialog if expanded else group
                 purchase = root.locator('[data-copy-id="example-000"]')

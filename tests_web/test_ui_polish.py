@@ -101,7 +101,7 @@ async def test_copy_source_rows_keep_the_same_layout_in_cards_and_details(
                 root = dialog if expanded else group
                 if expanded:
                     await group.get_by_role(
-                        "button", name="View all copies of Example grouped tee"
+                        "link", name="View all copies of Example grouped tee"
                     ).click()
                 await expect(root.locator(".copy-actions")).to_have_count(3)
                 for row in await root.locator(".copy-actions").all():
@@ -166,7 +166,7 @@ async def test_detail_uses_readable_source_compact_fallback_and_control_height(
 
                 await page.route("**/style.css", wider_controls)
             await login(page, rust_backend)
-            await page.get_by_role("button", name="View Example cotton tee").click()
+            await page.get_by_role("link", name="View Example cotton tee").click()
             detail = page.get_by_role("dialog")
             await expect(detail.get_by_text("Self-bought", exact=True)).to_be_visible()
             fallback = await detail.locator(".photo").bounding_box()

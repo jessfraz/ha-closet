@@ -47,7 +47,7 @@
             <div class="field" data-tracking-filter hidden><label for="tracking-area">Area</label><select id="tracking-area"><option value="">All areas</option></select></div>
             <button type="submit" class="quiet">Search</button>
           </form>
-          <div id="inventory-empty" class="empty" hidden><h2>No items yet</h2><p class="muted">Sync a TOML catalog to fill the closet.</p></div>
+          <div id="inventory-empty" class="empty" hidden><h2>No items yet</h2><p class="muted">Sync a TOML catalog to fill the closet.</p><button id="clear-inventory-filters" class="quiet" type="button" hidden>Clear filters</button></div>
           <div id="item-grid" class="item-grid"></div>
           <button id="load-more" type="button" class="quiet" hidden>Load more</button>
           <div id="page-sentinel" aria-hidden="true" hidden></div>
@@ -98,6 +98,6 @@
       </div>
     </main>
     <footer class="app-footer" id="app-footer" hidden></footer>
-    <dialog id="detail" aria-labelledby="detail-title"><div class="dialog-heading"><div><p id="detail-brand" class="eyebrow"></p><h2 id="detail-title"></h2></div><button id="close-detail" class="quiet" type="button" aria-label="Close item details">Close</button></div><div id="detail-content"></div></dialog>
+    <dialog id="detail" class="dialog-panel" aria-labelledby="detail-title"><div class="dialog-heading"><div><p id="detail-brand" class="eyebrow"></p><h2 id="detail-title"></h2></div><button id="close-detail" class="quiet" type="button" aria-label="Close item details">Close</button></div><div id="detail-content" class="dialog-body"></div></dialog>
   </body>
 </html>

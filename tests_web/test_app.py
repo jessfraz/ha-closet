@@ -60,7 +60,7 @@ async def test_inventory_paging_filters_and_read_only_detail(
                 page.get_by_role("button", name="Load more", exact=True)
             ).to_be_hidden()
             await expect(
-                page.get_by_role("button", name="View Example piece 050", exact=True)
+                page.get_by_role("link", name="View Example piece 050", exact=True)
             ).to_be_focused()
             await page.get_by_label("Brand", exact=True).select_option(
                 "Second example label"
@@ -75,12 +75,12 @@ async def test_inventory_paging_filters_and_read_only_detail(
             assert metadata is not None and qualification is not None
             assert qualification["y"] >= metadata["y"] + metadata["height"]
             await expect(
-                page.get_by_role("button", name="View Example piece 051", exact=True)
+                page.get_by_role("link", name="View Example piece 051", exact=True)
             ).to_have_accessible_description(
                 "Second example label · Cool white · Different-color reference."
             )
             await page.get_by_role(
-                "button", name="View Example piece 051", exact=True
+                "link", name="View Example piece 051", exact=True
             ).click()
             detail = page.get_by_role("dialog", name="Example piece 051")
             await expect(detail).to_be_visible()
@@ -228,13 +228,13 @@ async def test_optional_item_facts_are_omitted_when_absent(
             await login(page, rust_backend)
             card = page.locator(".item-card").filter(
                 has=page.get_by_role(
-                    "button", name="View Example minimal item", exact=True
+                    "link", name="View Example minimal item", exact=True
                 )
             )
             await expect(card.locator(".item-meta")).to_have_count(0)
             await expect(card.locator(".qualifier")).to_have_count(0)
             button = card.get_by_role(
-                "button", name="View Example minimal item", exact=True
+                "link", name="View Example minimal item", exact=True
             )
             await expect(button).to_have_accessible_description("Example label")
             await button.click()
@@ -244,7 +244,7 @@ async def test_optional_item_facts_are_omitted_when_absent(
             )
             await detail.get_by_role("button", name="Close item details").click()
             sized_button = page.get_by_role(
-                "button", name="View Example sized item", exact=True
+                "link", name="View Example sized item", exact=True
             )
             await expect(sized_button).to_have_accessible_description(
                 "Example label · M · Blue"

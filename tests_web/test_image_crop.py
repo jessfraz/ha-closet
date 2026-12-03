@@ -116,7 +116,7 @@ async def test_same_crop_renders_in_inventory_gallery_and_thumbnails(
             card = page.locator(".item-card .photo")
             await assert_crop_geometry(card, (2500, 1250, 5000, 7500), original_size)
             await card.screenshot(path=str(tmp_path / f"crop-inventory-{width}.png"))
-            await page.get_by_role("button", name="View Example crop jacket").click()
+            await page.get_by_role("link", name="View Example crop jacket").click()
             dialog = page.get_by_role("dialog", name="Example crop jacket")
             main = dialog.locator(".gallery-main .photo")
             await assert_crop_geometry(main, (2500, 1250, 5000, 7500), original_size)

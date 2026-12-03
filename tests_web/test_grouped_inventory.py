@@ -88,7 +88,7 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
                 group.locator('[data-copy-id="example-999"] .tracking-pill')
             ).to_have_text("Needs laundry")
             second_copy = group.get_by_role(
-                "button",
+                "link",
                 name=(
                     "View Example grouped top, size L, from Example atelier, purchase 2"
                 ),
@@ -145,7 +145,9 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > innerWidth"
             )
-            assert not await group.locator("button button, button a").count()
+            assert not await group.locator(
+                "button button, button a, a button, a a"
+            ).count()
         finally:
             await browser.close()
 
