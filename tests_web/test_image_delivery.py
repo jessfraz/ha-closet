@@ -83,7 +83,7 @@ async def test_grid_defers_distant_previews_and_gallery_loads_originals(
             assert not any(f"/{39:032x}/" in path for path in requested)
 
             await cards.first.get_by_role(
-                "button", name="View Example garment 00"
+                "link", name="View Example garment 00"
             ).click()
             dialog = page.get_by_role("dialog")
             main = dialog.locator(".gallery-main img")

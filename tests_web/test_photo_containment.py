@@ -85,7 +85,7 @@ async def test_uncropped_photos_fit_cards_gallery_and_thumbnails(
                 screenshot
             )
             await page.get_by_role(
-                "button", name="View Example framed reference", exact=True
+                "link", name="View Example framed reference", exact=True
             ).click()
             dialog = page.get_by_role("dialog", name="Example framed reference")
             main = dialog.locator(".gallery-main .photo")

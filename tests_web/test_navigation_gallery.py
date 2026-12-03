@@ -181,12 +181,12 @@ async def test_back_and_new_item_ignore_a_late_detail_response(
             page = await browser.new_page()
             await page.route("**/v1/items/example-slow", delayed)
             await connect_at(page, rust_backend)
-            await page.get_by_role("button", name="View A slow jacket").click()
+            await page.get_by_role("link", name="View A slow jacket").click()
             async with asyncio.timeout(5):
                 await started.wait()
             await page.go_back()
             await expect(page.get_by_role("dialog")).to_be_hidden()
-            await page.get_by_role("button", name="View B fast jacket").click()
+            await page.get_by_role("link", name="View B fast jacket").click()
             await expect(
                 page.get_by_role("dialog", name="B fast jacket")
             ).to_be_visible()
@@ -228,7 +228,7 @@ async def test_gallery_switches_photos_with_keyboard_and_survives_a_failed_image
             )
             await connect_at(page, rust_backend)
             await page.get_by_role(
-                "button", name="View Example three-view jacket"
+                "link", name="View Example three-view jacket"
             ).click()
             dialog = page.get_by_role("dialog")
             counter = dialog.locator(".gallery-counter")
@@ -264,7 +264,7 @@ async def test_gallery_switches_photos_with_keyboard_and_survives_a_failed_image
             )
             await dialog.get_by_role("button", name="Close item details").click()
             await page.get_by_role(
-                "button", name="View Example three-view jacket"
+                "link", name="View Example three-view jacket"
             ).click()
             await expect(counter).to_have_text("1 of 3")
         finally:
@@ -296,7 +296,7 @@ async def test_single_or_missing_photo_has_no_redundant_gallery_controls(
             else:
                 await page.route("https://images.example.invalid/**", product_photo)
             await connect_at(page, rust_backend)
-            await page.get_by_role("button", name="View Example cotton tee").click()
+            await page.get_by_role("link", name="View Example cotton tee").click()
             dialog = page.get_by_role("dialog")
             await expect(dialog).to_be_visible()
             await expect(dialog.get_by_role("button", name="Next photo")).to_have_count(
@@ -311,5 +311,79 @@ async def test_single_or_missing_photo_has_no_redundant_gallery_controls(
                 await expect(
                     dialog.get_by_role("link", name="Open photo")
                 ).to_have_count(0)
+        finally:
+            await browser.close()
+
+
+async def test_empty_inventory_can_clear_submitted_search_and_facets(
+    rust_backend: RustBackend,
+) -> None:
+    await rust_backend.sync(source_records()[:6])
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 844})
+            await connect_at(page, rust_backend)
+            search = page.get_by_label("Search", exact=True)
+            brand = page.get_by_label("Brand", exact=True)
+            await brand.select_option("Label A")
+            await search.fill("no fictional garment matches this")
+            await search.press("Enter")
+            empty = page.get_by_role("heading", name="No matching items")
+            await expect(empty).to_be_visible()
+            await page.get_by_role("button", name="Clear filters").click(timeout=3500)
+            await expect(search).to_have_value("")
+            await expect(search).to_be_focused()
+            await expect(brand).to_have_value("")
+            await expect(empty).to_be_hidden()
+            await expect(page.locator(".item-card")).to_have_count(6)
+            assert "no fictional garment" not in page.url
+        finally:
+            await browser.close()
+
+
+async def test_catalog_item_is_a_native_link_to_its_bookmark(
+    rust_backend: RustBackend,
+) -> None:
+    await rust_backend.sync([catalog_item()])
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page()
+            await connect_at(page, rust_backend)
+            link = page.get_by_role("link", name="View Example cotton tee")
+            await expect(link).to_have_attribute(
+                "href", re.compile(r"#/inventory/item/example-tee$"), timeout=3500
+            )
+            await link.click()
+            await expect(page).to_have_url(re.compile(r"#/inventory/item/example-tee$"))
+            await expect(
+                page.get_by_role("dialog", name="Example cotton tee")
+            ).to_be_visible()
+        finally:
+            await browser.close()
+
+
+async def test_long_item_modal_keeps_close_visible_and_dismisses_on_backdrop(
+    rust_backend: RustBackend,
+) -> None:
+    item = catalog_item()
+    item["notes"] = [f"Fictional fitting note {index}. " * 8 for index in range(8)]
+    await rust_backend.sync([item])
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page(viewport={"width": 390, "height": 600})
+            await connect_at(page, rust_backend)
+            opener = page.locator(".item-open").first
+            await opener.click()
+            dialog = page.get_by_role("dialog", name="Example cotton tee")
+            close = dialog.get_by_role("button", name="Close item details")
+            notes = dialog.get_by_text("Fictional fitting note 7.", exact=False)
+            await notes.scroll_into_view_if_needed()
+            await expect(close).to_be_in_viewport(timeout=3500)
+            await page.mouse.click(2, 2)
+            await expect(dialog).to_be_hidden(timeout=3500)
+            await expect(opener).to_be_focused()
         finally:
             await browser.close()

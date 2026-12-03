@@ -96,8 +96,11 @@ async def test_cards_read_image_brand_name_then_source_without_a_status_gap(
                     )
                     == "11px"
                 )
-                await expect(card.locator("button")).to_have_count(3)
-                await expect(card.locator("button button, button a")).to_have_count(0)
+                await expect(card.get_by_role("button")).to_have_count(2)
+                await expect(card.get_by_role("link")).to_have_count(1)
+                await expect(
+                    card.locator("button button, button a, a button, a a")
+                ).to_have_count(0)
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > window.innerWidth"
             )
@@ -162,7 +165,7 @@ async def test_photo_provenance_is_not_ui_noise_but_specific_facts_survive(
             await expect(page.locator(".item-card")).to_have_count(3)
             assert not noise.search(await page.locator("#inventory").aria_snapshot())
             card = page.locator(".item-card").filter(
-                has=page.get_by_role("button", name="View Example cotton shirt")
+                has=page.get_by_role("link", name="View Example cotton shirt")
             )
             await expect(card.get_by_text(qualification, exact=True)).to_be_visible()
             await expect(card.locator(".item-open")).to_have_accessible_description(
@@ -186,7 +189,7 @@ async def test_photo_provenance_is_not_ui_noise_but_specific_facts_survive(
                 page.locator(".pieces").get_by_text(qualification, exact=True)
             ).to_be_visible()
             today_top = page.locator(".pieces").get_by_role(
-                "button", name="View Example cotton shirt", exact=True
+                "link", name="View Example cotton shirt", exact=True
             )
             await expect(today_top).to_have_accessible_description(
                 f"Example label · {qualification}"

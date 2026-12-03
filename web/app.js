@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js";
-import { createAppNavigation, createImageLoader, isPlainNavigationClick, setNotice } from "./app-kit.js";
+import { createAppNavigation, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js";
 
 import { TrackingController } from "./tracking.js";
 import { AnalyticsController } from "./analytics.js";
@@ -36,6 +36,7 @@ let selectedVariantId = null;
 let detailAbort = null;
 let detailRevision = 0;
 let detailClosePending = false;
+let detailOpener = null;
 let locationInitialized = false;
 const routeViews = ["inventory", "today", "analytics", "tags", "tracking-settings"];
 const routeId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -91,6 +92,9 @@ const navigation = createAppNavigation({
 function updateRouteLinks() {
   for (const name of routeViews) byId(`${name}-tab`).href = navigation.url({ view: name, days: 90 });
   document.querySelector(".wordmark").href = navigation.url(home);
+  for (const link of document.querySelectorAll("a[data-closet-record]")) {
+    link.href = navigation.url(recordRoute(link));
+  }
 }
 
 class APIError extends Error {
@@ -126,7 +130,7 @@ function restoreFilters(filters) {
   }
 }
 
-function applyRoute(route) {
+function applyRoute(route, opener) {
   if (!system) return;
   const current = new URL(navigation.prefix ? window.parent.location.href : location.href);
   const previousFilters = appliedFilters;
@@ -149,18 +153,19 @@ function applyRoute(route) {
   locationInitialized = true;
   detailClosePending = false;
   if (first || viewChanged) showView(route.view);
+  else if (rangeChanged) updateRouteLinks();
   if (first || previousFilters !== appliedFilters) void loadInventory();
-  if (first || itemChanged) void loadDetail(itemId, variantId);
+  if (first || itemChanged) void loadDetail(itemId, variantId, opener);
   if (view === "analytics" && (first || viewChanged || rangeChanged)) void analytics.load();
 }
 
-function navigate(filters, itemId, { replace = false, variantId = null, nextView = view, days = analytics.days } = {}) {
+function navigate(filters, itemId, { replace = false, nextView = view, days = analytics.days } = {}) {
   const changed = filterFields.some(([key]) => filters[key] !== appliedFilters[key]);
   if (changed) {
     appliedFilters = filters;
     restoreFilters(filters);
   }
-  const result = navigation.go({ view: nextView, days, itemId, variantId }, { replace });
+  const result = navigation.go({ view: nextView, days, itemId }, { replace });
   if (changed && system) void loadInventory();
   return result;
 }
@@ -369,27 +374,43 @@ function filterBadge(field, value, label, accessibleLabel) {
   return button;
 }
 
+function recordRoute(link) {
+  const { closetItemId: itemId, closetVariantId: variantId } = link.dataset;
+  return { view, days: analytics.days, itemId, variantId };
+}
+
+function recordLink(className, label, id, variant = false) {
+  const link = element("a", className, label);
+  link.dataset.closetRecord = "";
+  link.dataset[variant ? "closetVariantId" : "closetItemId"] = id;
+  link.href = navigation.url(recordRoute(link));
+  link.addEventListener("click", (event) => {
+    if (!isPlainNavigationClick(event)) return;
+    event.preventDefault();
+    navigation.go(recordRoute(link), { opener: link });
+  });
+  return link;
+}
+
 function itemCard(item, compact = false, presentation = "card", variantId = null) {
   const card = element("article", compact ? "item-piece" : "item-card");
   card.dataset.catalogId = item.id;
   if (!variantId) card.append(photo(item, 0, presentation));
   if (item.brand) card.append(filterBadge("brand", item.brand, item.brand, `Show all items by ${item.brand}`));
-  const button = element("button", variantId ? "item-open group-open" : "item-open item-name");
-  button.type = "button";
-  button.setAttribute("aria-label", variantId ? `View all copies of ${item.name}` : `View ${item.name}`);
+  const link = recordLink(variantId ? "item-open group-open" : "item-open item-name", null, variantId || item.id, Boolean(variantId));
+  link.setAttribute("aria-label", variantId ? `View all copies of ${item.name}` : `View ${item.name}`);
   if (variantId) {
     card.classList.add("group-card");
     card.dataset.variantId = variantId;
-    button.append(photo(item, 0, presentation), element("span", "item-name", item.name));
-  } else button.textContent = item.name;
+    link.append(photo(item, 0, presentation), element("span", "item-name", item.name));
+  } else link.textContent = item.name;
   const metadata = [item.size, item.color].filter((value) => value !== null && value !== undefined && value !== "");
   const reference = Array.isArray(item.images) ? item.images[0] : null;
   const description = [item.brand];
   if (!compact) description.push(...metadata);
   if (object(reference) && reference.notes) description.push(reference.notes);
-  button.setAttribute("aria-description", description.filter(Boolean).join(" · "));
-  button.addEventListener("click", () => variantId ? openGroup(variantId) : openDetail(item));
-  card.append(button);
+  link.setAttribute("aria-description", description.filter(Boolean).join(" · "));
+  card.append(link);
   if (!compact && metadata.length) card.append(element("span", "item-meta", metadata.join(" · ")));
   if (object(reference) && reference.notes) card.append(element("span", "image-note", reference.notes));
   if (item.usage?.kind === "safety_work_only") card.append(element("span", "usage-badge", "Safety work only"));
@@ -440,12 +461,10 @@ function copyList(item, copies, detailed = false) {
       row.dataset.copyId = copy.id;
       const actions = element("div", "copy-actions");
       const source = sourceOf(copy), label = sourceLabel(copy);
-      const open = element("button", "copy-open", "View copy ›");
-      open.type = "button";
+      const open = recordLink("copy-open", "View copy ›", copy.id);
       const index = copies.indexOf(copy) + 1;
       open.setAttribute("aria-label", `View ${copy.name || item.name}${size ? `, size ${size}` : ""}${label ? `, from ${label}` : ""}, purchase ${index}`);
       open.setAttribute("aria-description", [size ? `Size ${size}` : null, Number.isInteger(copy.quantity) ? `Quantity ${copy.quantity}` : "Quantity unknown", label].filter(Boolean).join(" · "));
-      open.addEventListener("click", () => openDetail(copy));
       actions.append(open);
       if (source !== null && label !== null) {
         const badge = filterBadge("source", source, label, `Show all items from ${label}`);
@@ -616,6 +635,7 @@ async function loadInventory(append = false, { automatic = false } = {}) {
     byId("inventory-empty").hidden = data.total !== 0;
     byId("inventory-empty").querySelector("h2").textContent = data.scope_total === 0 ? "No items yet" : "No matching items";
     byId("inventory-empty").querySelector("p").textContent = data.scope_total === 0 ? "Sync a TOML catalog to fill the closet." : "Try another search or clear the filters.";
+    byId("clear-inventory-filters").hidden = data.scope_total === 0 || !Object.values(appliedFilters).some(Boolean);
     byId("inventory-count").textContent = `${data.total} ${data.total === 1 ? "item" : "items"}${data.total !== data.scope_total ? ` · ${data.scope_total} in inventory` : ""}`;
     fillOptions(byId("brand"), data.facets.brands || [], "All brands");
     fillOptions(byId("category"), data.facets.categories || [], "All categories", categoryLabel);
@@ -643,25 +663,35 @@ function openDetail(item) {
   navigate(appliedFilters, item.id);
 }
 
-function openGroup(variantId) {
-  if (selectedItemId) navigation.backTo({ view, days: analytics.days, variantId });
-  else navigate(appliedFilters, null, { variantId });
-}
-
-async function loadDetail(itemId, variantId = null) {
+async function loadDetail(itemId, variantId = null, opener = null) {
   detailAbort?.abort();
   const revision = ++detailRevision;
   const dialog = byId("detail");
   // The tracking controller owns one exact-purchase detail root at a time.
   tracking.detail = null;
-  if (!itemId && !variantId) { if (dialog.open) dialog.close(); return; }
+  if (!itemId && !variantId) {
+    if (dialog.open) {
+      dialog.close();
+      if (detailOpener && !detailOpener.isConnected) {
+        const replacement = [...byId(view).querySelectorAll("a[data-closet-record]")]
+          .find((link) => link.href === detailOpener.href);
+        (replacement || byId(`${view}-tab`)).focus();
+      }
+    }
+    detailOpener = null;
+    return;
+  }
   const controller = new AbortController();
   detailAbort = controller;
   byId("detail-brand").textContent = "";
   byId("detail-title").textContent = "Loading item…";
   if (dialog.open && byId("detail-content").contains(document.activeElement)) byId("close-detail").focus();
   byId("detail-content").replaceChildren(element("p", "muted", "Loading item…"));
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    detailOpener = opener;
+    dialog.showModal();
+  }
+  byId("detail-content").scrollTop = 0;
   const current = () => revision === detailRevision && selectedItemId === itemId && selectedVariantId === variantId;
   try {
     if (variantId) {
@@ -812,7 +842,9 @@ function renderDetail(item) {
   if (item.identity?.variant_id) {
     const all = element("button", "all-copies", "‹ All copies");
     all.type = "button";
-    all.addEventListener("click", () => openGroup(item.identity.variant_id));
+    all.addEventListener("click", () => navigation.backTo({
+      view, days: analytics.days, variantId: item.identity.variant_id,
+    }));
     copy.append(all);
   }
   copy.append(definition);
@@ -1024,6 +1056,7 @@ function showView(next) {
   analytics.suspend();
   stopAutoPaging();
   view = next;
+  updateRouteLinks();
   if (view !== "inventory" && listAutomatic) listAbort?.abort();
   for (const name of ["inventory", "today", "analytics", "tags", "tracking-settings"]) {
     byId(name).hidden = view !== name;
@@ -1084,6 +1117,11 @@ byId("refresh").addEventListener("click", async () => {
   if (selectedItemId || selectedVariantId) void loadDetail(selectedItemId, selectedVariantId);
 });
 byId("filters").addEventListener("submit", (event) => { event.preventDefault(); applyFilters(); });
+byId("clear-inventory-filters").addEventListener("click", () => {
+  restoreFilters(Object.fromEntries(filterFields.map(([key]) => [key, ""])));
+  applyFilters();
+  byId("search").focus();
+});
 byId("brand").addEventListener("change", applyFilters);
 byId("category").addEventListener("change", applyFilters);
 byId("source").addEventListener("change", applyFilters);
@@ -1096,6 +1134,7 @@ for (const name of routeViews) byId(`${name}-tab`).addEventListener("click", (ev
 });
 byId("close-detail").addEventListener("click", closeDetail);
 byId("detail").addEventListener("cancel", (event) => { event.preventDefault(); closeDetail(); });
+dismissOnBackdrop(byId("detail"), closeDetail);
 byId("generate").addEventListener("submit", generate);
 byId("generate").addEventListener("change", (event) => {
   const wasRequired = byId("steel-toe").checked;

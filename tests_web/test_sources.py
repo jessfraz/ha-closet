@@ -207,16 +207,14 @@ async def test_badges_preserve_exact_catalog_brand_and_source_values(
             page = await browser.new_page()
             await login(page, rust_backend)
             card = page.locator(".item-card").filter(
-                has=page.get_by_role(
-                    "button", name="View Whitespace example", exact=True
-                )
+                has=page.get_by_role("link", name="View Whitespace example", exact=True)
             )
             await card.get_by_role(
                 "button", name="Show all items by Label A", exact=True
             ).click()
             await expect(page.locator(".item-card")).to_have_count(1)
             await expect(
-                page.get_by_role("button", name="View Whitespace example", exact=True)
+                page.get_by_role("link", name="View Whitespace example", exact=True)
             ).to_be_visible()
             await expect(page.get_by_label("Brand", exact=True)).to_have_value(
                 "Label A "
@@ -226,7 +224,7 @@ async def test_badges_preserve_exact_catalog_brand_and_source_values(
             ).click()
             await expect(page.locator(".item-card")).to_have_count(1)
             await expect(
-                page.get_by_role("button", name="View Whitespace example", exact=True)
+                page.get_by_role("link", name="View Whitespace example", exact=True)
             ).to_be_visible()
             await expect(page.get_by_label("Source", exact=True)).to_have_value(
                 "shop:demo atelier "
@@ -256,7 +254,7 @@ async def test_load_more_uses_applied_query_until_search_is_submitted(
                 page.get_by_role("button", name="Load more", exact=True)
             ).to_be_hidden()
             await expect(
-                page.get_by_role("button", name="View Example piece 000", exact=True)
+                page.get_by_role("link", name="View Example piece 000", exact=True)
             ).to_be_visible()
         finally:
             await browser.close()

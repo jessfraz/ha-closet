@@ -166,7 +166,7 @@ async def test_same_size_is_one_row_with_distinct_acquisitions_under_source_filt
                 ).first
             ).to_be_visible()
             await group.get_by_role(
-                "button", name="View all copies of Example grouped tee", exact=True
+                "link", name="View all copies of Example grouped tee", exact=True
             ).click()
             await expect(page).to_have_url(
                 re.compile("#/inventory/variant/example-variant")
@@ -207,9 +207,12 @@ async def test_exact_purchase_keeps_source_price_units_history_and_back_path(
             ).focus()
             await page.keyboard.press("Tab")
             main = group.get_by_role(
-                "button", name="View all copies of Example grouped tee", exact=True
+                "link", name="View all copies of Example grouped tee", exact=True
             )
             await expect(main).to_be_focused()
+            await expect(main).to_have_attribute(
+                "href", re.compile(r"#/inventory/variant/example-variant$")
+            )
             await page.keyboard.press("Enter")
             dialog = page.get_by_role("dialog", name="Example grouped tee")
             await expect(dialog.locator(".item-copy")).to_have_count(3)
@@ -220,8 +223,11 @@ async def test_exact_purchase_keeps_source_price_units_history_and_back_path(
             await expect(
                 dialog.locator('[data-copy-id="example-000"] .purchase-facts')
             ).to_contain_text("$48.00")
-            copy_button = dialog.locator('[data-copy-id="example-998"] .copy-open')
-            await copy_button.focus()
+            copy_link = dialog.locator('[data-copy-id="example-998"] .copy-open')
+            await expect(copy_link).to_have_attribute(
+                "href", re.compile(r"#/inventory/item/example-998$")
+            )
+            await copy_link.focus()
             await page.keyboard.press("Enter")
             await expect(page).to_have_url(re.compile("#/inventory/item/example-998"))
             assert "/variant/" not in page.url

@@ -86,7 +86,7 @@ async def test_white_photo_canvas_preserves_pixels_in_every_view(
                 ("Example cropped coat", True),
             ]:
                 card = page.locator(".item-card").filter(
-                    has=page.get_by_role("button", name=f"View {name}", exact=True)
+                    has=page.get_by_role("link", name=f"View {name}", exact=True)
                 )
                 await assert_white_canvas(card.locator(".photo"), cropped=is_crop)
             placeholder = page.locator(".photo").filter(
@@ -105,7 +105,7 @@ async def test_white_photo_canvas_preserves_pixels_in_every_view(
             light, dark = sorted([luminance(ink), luminance(background)], reverse=True)
             assert (light + 0.05) / (dark + 0.05) >= 4.5
             await page.get_by_role(
-                "button", name="View Example canvas coat", exact=True
+                "link", name="View Example canvas coat", exact=True
             ).click()
             dialog = page.get_by_role("dialog", name="Example canvas coat")
             main = dialog.locator(".gallery-main .photo")

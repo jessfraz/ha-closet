@@ -242,7 +242,7 @@ async def test_manual_status_filters_history(
             await expect(page.locator(".item-name")).to_have_text("Example garment 054")
             await expect(page.locator(".tracking-pill")).to_have_text("Clean / ready")
             await page.get_by_role(
-                "button", name="View Example garment 054", exact=True
+                "link", name="View Example garment 054", exact=True
             ).click()
             await expect(
                 page.get_by_text("Manually confirmed. No RFID certainty is implied.")
@@ -946,7 +946,7 @@ async def test_replacement_after_ended_queue_keeps_clicked_piece_in_same_tab(
             await action(page, "End session")
             await page.get_by_role("link", name="Inventory", exact=True).click()
             await page.get_by_role(
-                "button", name="View Example wool cardigan", exact=True
+                "link", name="View Example wool cardigan", exact=True
             ).click()
             await page.get_by_role("button", name="Replace tag", exact=True).click()
             await expect(page.locator(".enroll-copy h2")).to_have_text(
@@ -1040,7 +1040,7 @@ async def test_replace_unbind_and_undo_keep_physical_piece_identity(
             page = await browser.new_page()
             await login(page, rust_backend)
             await page.get_by_role(
-                "button", name="View Example cotton tee", exact=True
+                "link", name="View Example cotton tee", exact=True
             ).click()
             await page.get_by_role("button", name="Replace tag", exact=True).click()
             await expect(
@@ -1078,7 +1078,7 @@ async def test_replace_unbind_and_undo_keep_physical_piece_identity(
             assert len(after) == 1 and after[0]["id"] == unit_id
             await page.get_by_role("link", name="Inventory", exact=True).click()
             await page.get_by_role(
-                "button", name="View Example cotton tee", exact=True
+                "link", name="View Example cotton tee", exact=True
             ).click()
             neutral_color = await page.get_by_role(
                 "button", name="Replace tag", exact=True
