@@ -1,5 +1,7 @@
 "use strict";
 
+import { createStatusBadge } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+
 const byId = (id) => document.getElementById(id);
 const integer = new Intl.NumberFormat();
 const count = (value, singular, plural = `${singular}s`) => `${integer.format(value)} ${value === 1 ? singular : plural}`;
@@ -173,8 +175,8 @@ export class AnalyticsController {
       if (row.unit_id) {
         card.dataset.analyticsUnit = row.unit_id;
         if (row.ready_to_wear) {
-          const ready = this.node("span", "tracking-pill", "Ready to wear");
-          ready.dataset.ready = "true";
+          const ready = createStatusBadge("Ready to wear", "success");
+          ready.classList.add("tracking-pill");
           card.insertBefore(ready, card.querySelector(".item-badges"));
         }
       }

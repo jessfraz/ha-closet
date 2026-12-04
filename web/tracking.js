@@ -1,5 +1,7 @@
 "use strict";
 
+import { createStatusBadge } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+
 const statusLabels = {
   clean_ready: "Clean / ready", worn_ready: "Worn / ready to rewear",
   needs_laundry: "Needs laundry", queued_dry_cleaning: "Queued for dry cleaning",
@@ -46,7 +48,7 @@ export class TrackingController {
     settingsNotice.removeAttribute("role"); settingsNotice.removeAttribute("aria-live");
     for (const [id, mode] of [["enroll-mode", "enroll"], ["installation-mode", "installation"], ["lookup-mode", "lookup"]]) {
       document.getElementById(id).addEventListener("click", () => {
-        if (this.mode !== mode && !this.pending && !this.busy && document.getElementById("tag-notice").dataset.tone === "ok") this.notice();
+        if (this.mode !== mode && !this.pending && !this.busy && document.getElementById("tag-notice").dataset.tone === "success") this.notice();
         this.mode = mode; this.renderWorkspace();
       });
     }
@@ -62,7 +64,7 @@ export class TrackingController {
   node(tag, className, text) { return this.element(tag, className, text); }
   notice(text = "", settings = false, tone = "warning") {
     const node = document.getElementById(settings ? "tracking-settings-notice" : "tag-notice");
-    node.textContent = settings && tone === "ok" ? "" : text; node.hidden = !node.textContent; node.dataset.tone = tone;
+    node.textContent = settings && tone === "success" ? "" : text; node.hidden = !node.textContent; node.dataset.tone = tone;
     if (settings) {
       this.settingsNotice = { text, tone };
       const feedback = document.getElementById("tracking-save-feedback");
@@ -122,22 +124,42 @@ export class TrackingController {
   }
   remaining() { return this.units().filter((unit) => !unit.has_binding && unit.installation.state !== "exempt"); }
   filteredQueue() { return this.remaining().filter((unit) => !this.filtering || this.queueFilter.has(unit.catalog_id)); }
-  ready(unit) { return this.snapshot?.certified_ready_unit_ids.includes(unit.id) || false; }
-  pill(unit) {
-    const node = this.node("span", "tracking-pill", unit.status === "unknown" ? unit.has_binding ? "Waiting for first area" : "Not tracked" : statusLabels[unit.status]);
-    node.dataset.ready = String(this.ready(unit));
-    node.dataset.stale = String(Boolean(unit.exception) || !this.online || (this.snapshot?.config.enabled && !this.snapshot.health.absence_coverage_healthy));
-    return node;
+  trackingTone(unit) {
+    if (unit.retired) return "neutral";
+    if (unit.exception || !this.online || (this.snapshot?.config.enabled && !this.snapshot.health.absence_coverage_healthy)) return "warning";
+    switch (unit.status) {
+      case "clean_ready":
+      case "worn_ready":
+        return this.snapshot?.certified_ready_unit_ids.includes(unit.id) ? "success" : "neutral";
+      case "needs_laundry":
+      case "queued_dry_cleaning":
+        return "warning";
+      case "being_worn":
+      case "in_wash":
+      case "at_cleaners":
+        return "info";
+      default:
+        return "neutral";
+    }
+  }
+  pill(units) {
+    const [first] = units;
+    const mixed = units.some(unit => unit.status !== first.status);
+    let label = statusLabels[first.status];
+    if (first.retired) label = "Retired tracking unit";
+    else if (first.status === "unknown") label = first.has_binding ? "Waiting for first area" : "Not tracked";
+    if (mixed) label = `${units.length} pieces · mixed statuses`;
+    else if (units.length > 1) label += ` · ${units.length} pieces`;
+    const tones = new Set(units.map(unit => this.trackingTone(unit)));
+    const tone = tones.has("warning") ? "warning" : !mixed && tones.size === 1 ? tones.values().next().value : "neutral";
+    const badge = createStatusBadge(label, tone);
+    badge.classList.add("tracking-pill");
+    return badge;
   }
   badge(item) {
     const units = this.units(item.id);
-    if (!this.snapshot?.config.enabled && !units.some((unit) => unit.evidence !== "unknown")) return null;
-    if (!units.length) return null;
-    const status = new Set(units.map((unit) => unit.status));
-    const node = this.pill(units[0]);
-    if (status.size > 1) { node.textContent = `${units.length} pieces · mixed statuses`; node.dataset.ready = "false"; }
-    else if (units.length > 1) node.textContent += ` · ${units.length} pieces`;
-    return node;
+    if (!units.length || (!this.snapshot?.config.enabled && !units.some(unit => unit.evidence !== "unknown"))) return null;
+    return this.pill(units);
   }
 
   async refresh() {
@@ -167,7 +189,7 @@ export class TrackingController {
     }
   }
   setView(view) {
-    if (this.view === "tracking-settings" && view !== this.view && this.settingsNotice.tone === "ok") this.notice("", true);
+    if (this.view === "tracking-settings" && view !== this.view && this.settingsNotice.tone === "success") this.notice("", true);
     this.view = view;
     clearTimeout(this.timer);
     if (!document.hidden) void this.refresh();
@@ -237,7 +259,7 @@ export class TrackingController {
         start_enrollment: purpose === "replace" ? `Replacement scan started for ${piece}.` : purpose === "lookup" ? "Lookup started. Read a tag to find its garment." : "Enrollment session started.",
         abort_enrollment: "Session ended.", skip: "Piece skipped.", reset_capture: "Ready for a fresh scan.",
       };
-      this.notice(messages[pending.body.type] || "Change saved.", this.view === "tracking-settings", "ok");
+      this.notice(messages[pending.body.type] || "Change saved.", this.view === "tracking-settings", "success");
       return result;
     } catch (error) {
       if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) this.pending = null;
@@ -287,18 +309,17 @@ export class TrackingController {
     if (!this.detail) return;
     const { root, item } = this.detail;
     if (!force && root.contains(document.activeElement)) return;
-    const key = JSON.stringify([this.snapshot?.units.filter((unit) => unit.catalog_id === item.id), this.online, this.pending?.key]);
+    const units = this.snapshot?.units.filter(unit => unit.catalog_id === item.id);
+    const key = JSON.stringify([units, units?.map(unit => this.trackingTone(unit)), this.online, this.pending?.key]);
     if (!force && this.detail.key === key) return;
     this.detail.key = key;
     root.replaceChildren(this.node("h3", "", "Tracking"));
-    if (!this.snapshot) { root.append(this.node("p", "muted", "Tracking is unavailable. Catalog details remain readable.")); return; }
-    const units = this.snapshot.units.filter((unit) => unit.catalog_id === item.id);
+    if (!units) { root.append(this.node("p", "muted", "Tracking is unavailable. Catalog details remain readable.")); return; }
     if (!units.length) { root.append(this.node("p", "muted", "No physical pieces are declared for this record.")); return; }
     for (const unit of units) {
       const block = this.node("div", "tracking-unit");
       const heading = this.node("div", "tracking-unit-heading");
-      const pill = this.pill(unit);
-      if (unit.retired) pill.textContent = "Retired tracking unit";
+      const pill = this.pill([unit]);
       heading.append(this.node("strong", "", `Piece ${unit.ordinal}`), pill); block.append(heading);
       const area = this.area(unit.current_area || unit.last_confirmed_area);
       const explanation = unit.exception ? exceptionLabels[unit.exception] || "Tracking needs attention." : area ? `${unit.current_area ? "Confirmed area" : "Last confirmed area"}: ${area.label}.` : unit.has_binding ? "Waiting for the first confirmed area." : "No RFID tag is paired. This record remains in your inventory.";
@@ -928,7 +949,7 @@ export class TrackingController {
     feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
     feedback.textContent = this.settingsNotice.text; feedback.hidden = !this.settingsNotice.text; feedback.dataset.tone = this.settingsNotice.tone;
     saveActions.append(save, feedback);
-    const clearSavedNotice = () => { if (this.settingsNotice.tone === "ok") this.notice("", true); };
+    const clearSavedNotice = () => { if (this.settingsNotice.tone === "success") this.notice("", true); };
     form.addEventListener("input", clearSavedNotice); form.addEventListener("change", clearSavedNotice);
     form.addEventListener("click", (event) => { if (event.target.closest("button[data-tracking-mutation]")) clearSavedNotice(); });
     form.addEventListener("submit", (event) => { event.preventDefault(); save.click(); }); form.append(saveActions);
