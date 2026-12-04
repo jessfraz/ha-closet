@@ -213,6 +213,53 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
             await browser.close()
 
 
+async def test_stale_ready_piece_uses_the_warning_color_in_dark_mode(
+    rust_backend: RustBackend,
+) -> None:
+    await rust_backend.sync([catalog_item("example-piece", name="Example piece")])
+    await configure(rust_backend)
+    data = await snapshot(rust_backend)
+    unit = units(data)[0]
+    unit["status"] = "clean_ready"
+    unit["exception"] = None
+    health = data["health"]
+    assert isinstance(health, dict)
+    health["absence_coverage_healthy"] = True
+    data["certified_ready_unit_ids"] = [unit["id"]]
+
+    async def tracking_response(route: Route) -> None:
+        await route.fulfill(json=data)
+
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page(color_scheme="dark")
+            await page.route("**/v1/tracking", tracking_response)
+            await login(page, rust_backend)
+            badge = page.locator(".item-card .tracking-pill").first
+            await expect(badge).to_have_text("Clean / ready")
+            ready_fill = await badge.evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+
+            async def disconnected(route: Route) -> None:
+                await route.abort()
+
+            await page.route("**/v1/tracking", disconnected)
+            await page.get_by_role("link", name="Tags", exact=True).click()
+            await page.get_by_role("link", name="Inventory", exact=True).click()
+            warning = page.locator("#tracking-health")
+            await expect(warning).to_contain_text("connection lost")
+            warning_fill = await warning.evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            assert warning_fill != ready_fill
+            await expect(badge).to_have_text("Clean / ready")
+            await expect(badge).to_have_css("background-color", warning_fill)
+        finally:
+            await browser.close()
+
+
 async def test_manual_status_filters_history(
     rust_backend: RustBackend,
 ) -> None:

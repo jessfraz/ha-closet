@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
-import { createAppNavigation, createFilterToolbar, createImageLoader, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+import { createAppNavigation, createFilterToolbar, createImageLoader, createStatusBadge, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 import { TrackingController } from "./tracking.js?v=__HA_APP_ASSET_ID__";
 import { AnalyticsController } from "./analytics.js?v=__HA_APP_ASSET_ID__";
@@ -394,6 +394,12 @@ function recordLink(className, label, id, variant = false) {
   return link;
 }
 
+function safetyWorkBadge() {
+  const badge = createStatusBadge("Safety work only");
+  badge.classList.add("usage-badge");
+  return badge;
+}
+
 function itemCard(item, compact = false, presentation = "card", variantId = null) {
   const card = element("article", compact ? "item-piece" : "item-card");
   card.dataset.catalogId = item.id;
@@ -415,7 +421,7 @@ function itemCard(item, compact = false, presentation = "card", variantId = null
   card.append(link);
   if (!compact && metadata.length) card.append(element("span", "item-meta", metadata.join(" · ")));
   if (object(reference) && reference.notes) card.append(element("span", "image-note", reference.notes));
-  if (item.usage?.kind === "safety_work_only") card.append(element("span", "usage-badge", "Safety work only"));
+  if (item.usage?.kind === "safety_work_only") card.append(safetyWorkBadge());
   const trackingBadge = tracking.badge(item);
   if (trackingBadge) card.append(trackingBadge);
   const source = sourceOf(item);
@@ -483,7 +489,7 @@ function copyList(item, copies, detailed = false) {
         }
         if (facts.childElementCount) row.append(facts);
       }
-      if (copy.usage?.kind === "safety_work_only") row.append(element("span", "usage-badge", "Safety work only"));
+      if (copy.usage?.kind === "safety_work_only") row.append(safetyWorkBadge());
       const badge = tracking.badge(copy);
       if (badge) row.append(badge);
       row.append(actions);
