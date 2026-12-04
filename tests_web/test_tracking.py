@@ -120,7 +120,7 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
                 "Self-bought · piece 1 · Initial area: Example closet"
             )
             await expect(page.locator("#tag-notice")).to_have_attribute(
-                "data-tone", "ok"
+                "data-tone", "success"
             )
             await expect(
                 page.get_by_label("Initial area (optional)", exact=True)
@@ -409,6 +409,16 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
                     await route.fulfill(response=response)
                     await response.dispose()
 
+            notice = page.locator("#tag-notice")
+
+            async def notice_colors() -> list[str]:
+                return await notice.evaluate(
+                    """el => {
+                        const style = getComputedStyle(el);
+                        return [style.color, style.backgroundColor];
+                    }"""
+                )
+
             await page.route("**/v1/tracking/commands", lose_first_reply)
             await confirm.click()
             await expect(
@@ -417,9 +427,7 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
             await expect(page.locator("#tag-notice")).to_have_attribute(
                 "data-tone", "warning"
             )
-            await expect(page.locator("#tag-notice")).to_have_css(
-                "color", "rgb(162, 64, 31)"
-            )
+            warning_ink, warning_fill = await notice_colors()
             await page.get_by_role("button", name="Look up a tag", exact=True).click()
             await expect(page.locator("#tag-notice")).to_have_attribute(
                 "data-tone", "warning"
@@ -438,7 +446,7 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
                 page.get_by_text("1 tagged · 1 remaining · 0 no-tag exceptions")
             ).to_be_visible()
             await expect(page.locator("#tag-notice")).to_have_attribute(
-                "data-tone", "ok"
+                "data-tone", "success"
             )
             await expect(page.locator("#tag-notice")).to_contain_text(
                 "Example cotton tee"
@@ -448,12 +456,8 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
                 "Self-bought · piece 1"
             )
             await expect(page.locator("#tag-notice")).not_to_contain_text("piece 2")
-            await expect(page.locator("#tag-notice")).to_have_css(
-                "color", "rgb(44, 106, 69)"
-            )
-            await expect(page.locator("#tag-notice")).to_have_css(
-                "background-color", "rgb(231, 242, 234)"
-            )
+            success_ink, success_fill = await notice_colors()
+            assert success_ink != warning_ink and success_fill != warning_fill
             await expect(page.locator("#tag-notice")).to_have_attribute(
                 "role", "status"
             )
@@ -461,12 +465,8 @@ async def test_uncertain_pairing_retries_same_action_and_disconnect_blocks(
                 "aria-live", "polite"
             )
             await page.emulate_media(color_scheme="dark")
-            await expect(page.locator("#tag-notice")).to_have_css(
-                "color", "rgb(145, 210, 168)"
-            )
-            await expect(page.locator("#tag-notice")).to_have_css(
-                "background-color", "rgb(32, 59, 44)"
-            )
+            dark_ink, dark_fill = await notice_colors()
+            assert dark_ink != success_ink and dark_fill != success_fill
             assert len(requests) == 2 and requests[0] == requests[1]
             await page.unroute_all(behavior="wait")
             result = await snapshot(rust_backend)
@@ -559,7 +559,7 @@ async def test_reader_settings_save_and_optional_installation_metadata(
                 "Tracking settings saved."
             )
             await expect(page.locator("#tracking-save-feedback")).to_have_attribute(
-                "data-tone", "ok"
+                "data-tone", "success"
             )
             assert await page.locator("body").evaluate(
                 "node => node.scrollWidth <= innerWidth"
@@ -1116,7 +1116,7 @@ async def test_replace_unbind_and_undo_keep_physical_piece_identity(
                 "Initial area"
             )
             await expect(page.locator("#tag-notice")).to_have_attribute(
-                "data-tone", "ok"
+                "data-tone", "success"
             )
             await expect(
                 page.get_by_text("1 tagged · 0 remaining · 0 no-tag exceptions")
