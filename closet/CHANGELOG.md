@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.22
+
+- Give stale and failed refreshes distinct status colors and use shared badges
+  for outfit status and history.
+
 ## 0.4.11
 
 Keep version Repairs actionable when the first data refresh fails, using a fresh
