@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.24
+
+- Give the wardrobe search field the full row on phones and keep the selected
+  wardrobe tab in view after rotation.
+
 ## 0.4.23
 
 - Keep catalog controls and routine actions quiet. Explain degraded reader
