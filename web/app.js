@@ -1,7 +1,7 @@
 "use strict";
 
 import { shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
-import { createAppNavigation, createFilterToolbar, createImageLoader, createStatusBadge, dismissOnBackdrop, isPlainNavigationClick, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+import { createAppNavigation, createFilterToolbar, createImageLoader, createStatusBadge, dismissOnBackdrop, isPlainNavigationClick, revealCurrentView, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 import { TrackingController } from "./tracking.js?v=__HA_APP_ASSET_ID__";
 import { AnalyticsController } from "./analytics.js?v=__HA_APP_ASSET_ID__";
@@ -365,18 +365,13 @@ function filterFromBadge(field, value, label) {
   applyFilters();
 }
 
-function sourceTone(source) {
-  let hash = 0;
-  for (const character of source) hash = (Math.imul(hash, 31) + character.codePointAt(0)) >>> 0;
-  return hash % 6;
-}
-
 function filterBadge(field, value, label, accessibleLabel) {
-  const button = element("button", `item-badge ${field}-badge`, label);
+  const button = element("button", `item-badge ${field}-badge`);
   button.type = "button";
   button.setAttribute("aria-label", accessibleLabel);
   button.title = accessibleLabel;
-  if (field === "source") button.classList.add(`source-tone-${sourceTone(value)}`);
+  if (field === "source") button.append(createStatusBadge(label));
+  else button.textContent = label;
   button.addEventListener("click", () => filterFromBadge(field, value, label));
   return button;
 }
@@ -1077,6 +1072,7 @@ function showView(next) {
     if (view === name) byId(`${name}-tab`).setAttribute("aria-current", "page");
     else byId(`${name}-tab`).removeAttribute("aria-current");
   }
+  revealCurrentView(byId("closet-views"));
   tracking.setView(view);
   clearTimeout(pollTimer);
   notice();

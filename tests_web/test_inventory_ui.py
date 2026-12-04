@@ -366,7 +366,7 @@ async def test_source_badges_are_compact_stable_and_readable(
                 label = await badge.inner_text()
                 style = await badge.evaluate(
                     """button => {
-                        const style = getComputedStyle(button);
+                        const style = getComputedStyle(button.firstElementChild);
                         return {
                             foreground: style.color,
                             background: style.backgroundColor
@@ -385,7 +385,7 @@ async def test_source_badges_are_compact_stable_and_readable(
                 box = await badge.bounding_box()
                 assert box is not None
                 assert box["height"] >= 44 and box["width"] >= 44
-            assert len(set(colors.values())) >= 3
+            assert len(set(colors.values())) == 1
             await page.get_by_role(
                 "button", name="Show all items from Example source 00", exact=True
             ).first.click()
@@ -393,7 +393,7 @@ async def test_source_badges_are_compact_stable_and_readable(
             for badge in await page.locator(".source-badge").all():
                 style = await badge.evaluate(
                     """button => {
-                        const style = getComputedStyle(button);
+                        const style = getComputedStyle(button.firstElementChild);
                         return {
                             foreground: style.color,
                             background: style.backgroundColor

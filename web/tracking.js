@@ -124,13 +124,16 @@ export class TrackingController {
   }
   remaining() { return this.units().filter((unit) => !unit.has_binding && unit.installation.state !== "exempt"); }
   filteredQueue() { return this.remaining().filter((unit) => !this.filtering || this.queueFilter.has(unit.catalog_id)); }
+  get coverageUncertain() {
+    return !this.online || (this.snapshot?.config.enabled && !this.snapshot.health.absence_coverage_healthy);
+  }
   trackingTone(unit) {
     if (unit.retired) return "neutral";
-    if (unit.exception || !this.online || (this.snapshot?.config.enabled && !this.snapshot.health.absence_coverage_healthy)) return "warning";
+    if (unit.exception) return "warning";
     switch (unit.status) {
       case "clean_ready":
       case "worn_ready":
-        return this.snapshot?.certified_ready_unit_ids.includes(unit.id) ? "success" : "neutral";
+        return !this.coverageUncertain && this.snapshot?.certified_ready_unit_ids.includes(unit.id) ? "success" : "neutral";
       case "needs_laundry":
       case "queued_dry_cleaning":
         return "warning";
@@ -147,6 +150,8 @@ export class TrackingController {
     const mixed = units.some(unit => unit.status !== first.status);
     let label = statusLabels[first.status];
     if (first.retired) label = "Retired tracking unit";
+    else if (this.coverageUncertain && first.status === "clean_ready") label = "Last known clean";
+    else if (this.coverageUncertain && first.status === "worn_ready") label = "Last known worn";
     else if (first.status === "unknown") label = first.has_binding ? "Waiting for first area" : "Not tracked";
     if (mixed) label = `${units.length} pieces · mixed statuses`;
     else if (units.length > 1) label += ` · ${units.length} pieces`;

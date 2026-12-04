@@ -213,7 +213,7 @@ async def test_photo_queue_pair_skip_resume_lookup_and_exceptions(
             await browser.close()
 
 
-async def test_stale_ready_piece_uses_the_warning_color_in_dark_mode(
+async def test_offline_reader_keeps_last_known_piece_neutral_in_dark_mode(
     rust_backend: RustBackend,
 ) -> None:
     await rust_backend.sync([catalog_item("example-piece", name="Example piece")])
@@ -254,8 +254,9 @@ async def test_stale_ready_piece_uses_the_warning_color_in_dark_mode(
                 "el => getComputedStyle(el).backgroundColor"
             )
             assert warning_fill != ready_fill
-            await expect(badge).to_have_text("Clean / ready")
-            await expect(badge).to_have_css("background-color", warning_fill)
+            await expect(badge).to_have_text("Last known clean")
+            await expect(badge).to_have_attribute("data-tone", "neutral")
+            await expect(badge).not_to_have_css("background-color", warning_fill)
         finally:
             await browser.close()
 
@@ -287,7 +288,9 @@ async def test_manual_status_filters_history(
             await page.get_by_label("Readiness", exact=True).select_option("true")
             await expect(page.locator(".item-card")).to_have_count(1)
             await expect(page.locator(".item-name")).to_have_text("Example garment 054")
-            await expect(page.locator(".tracking-pill")).to_have_text("Clean / ready")
+            await expect(page.locator(".tracking-pill")).to_have_text(
+                "Last known clean"
+            )
             await page.get_by_role(
                 "link", name="View Example garment 054", exact=True
             ).click()
