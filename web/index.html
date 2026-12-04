@@ -14,7 +14,7 @@
   <body>
     <header class="app-header">
       <span id="app-brand" hidden><img class="brand-light" src="brand.svg?v=__HA_APP_ASSET_ID__" width="30" height="30" alt=""><img class="brand-dark" src="brand-dark.svg?v=__HA_APP_ASSET_ID__" width="30" height="30" alt=""></span>
-      <button id="refresh" type="button" hidden>Refresh</button>
+      <button id="refresh" class="quiet" type="button" hidden>Refresh</button>
     </header>
     <main>
       <p id="notice" role="status" aria-live="polite"></p>
@@ -26,7 +26,7 @@
         <button type="submit">Connect</button>
       </form>
       <div id="app" hidden>
-        <nav class="view-switch" aria-label="Closet views">
+        <nav id="closet-views" class="view-switch" aria-label="Closet views">
           <a id="inventory-tab" href="./" aria-current="page">Inventory</a>
           <a id="today-tab" href="#/today">Today</a>
           <a id="analytics-tab" href="#/analytics">Analytics</a>
@@ -34,9 +34,8 @@
           <a id="tracking-settings-tab" href="#/tracking-settings">Tracking settings</a>
         </nav>
         <section id="inventory" aria-labelledby="inventory-heading">
-          <div class="page-heading"><div><p class="eyebrow">YOUR CATALOG</p><h1 id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
+          <div class="page-heading"><div><h1 id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
           <div id="tracking-health" class="tracking-health" role="status" hidden></div>
-          <div class="catalog-note"><details><summary>Update the catalog</summary><p class="muted">Edit your TOML catalog, then sync it with its local photos in one command.</p><pre><code>ha-closet inventory sync --input wardrobe.toml</code></pre></details></div>
           <form id="filters" class="kit-filter-toolbar" role="search">
             <div class="kit-filter-search">
               <label for="search">Search<input id="search" type="search" placeholder="Brand, item, or SKU" maxlength="200"></label>
@@ -59,10 +58,10 @@
           <div id="item-grid" class="item-grid"></div>
           <button id="load-more" type="button" class="quiet" hidden>Load more</button>
           <div id="page-sentinel" aria-hidden="true" hidden></div>
+          <div class="catalog-note"><details><summary>Update the catalog</summary><p class="muted">Edit your TOML catalog, then sync it with its local photos in one command.</p><pre><code>ha-closet inventory sync --input wardrobe.toml</code></pre></details></div>
         </section>
         <section id="analytics" aria-labelledby="analytics-heading" hidden>
-          <div class="page-heading"><div><p class="eyebrow">YOUR ROTATION</p><h1 id="analytics-heading">Analytics</h1></div><p id="analytics-range-label" class="muted"></p></div>
-          <p class="muted">A closer look at the pieces getting worn.</p>
+          <div class="page-heading"><div><h1 id="analytics-heading">Analytics</h1></div><p id="analytics-range-label" class="muted"></p></div>
           <form id="analytics-filters" class="filters analytics-controls">
             <div class="field"><label for="analytics-period">Date range</label><select id="analytics-period"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select></div>
             <button type="submit" class="quiet">Apply range</button>
@@ -71,7 +70,7 @@
           <div id="analytics-content"></div>
         </section>
         <section id="tags" aria-labelledby="tags-heading" hidden>
-          <div class="page-heading"><div><p class="eyebrow">ONE PIECE AT A TIME</p><h1 id="tags-heading">Tags</h1></div><p id="tag-progress" class="muted" role="status" aria-live="polite"></p></div>
+          <div class="page-heading"><div><h1 id="tags-heading">Tags</h1></div><p id="tag-progress" class="muted" role="status" aria-live="polite"></p></div>
           <p class="muted">Match each physical piece to a tag. A scan never changes your catalog.</p>
           <div id="tag-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <nav class="tag-modes" aria-label="Tag tasks">
@@ -82,7 +81,7 @@
           <div id="tag-workspace"></div>
         </section>
         <section id="tracking-settings" aria-labelledby="tracking-settings-heading" hidden>
-          <div class="page-heading"><div><p class="eyebrow">READERS &amp; COVERAGE</p><h1 id="tracking-settings-heading">Tracking settings</h1></div></div>
+          <div class="page-heading"><div><h1 id="tracking-settings-heading">Tracking settings</h1></div></div>
           <p class="muted">Tracking starts automatically when you add an area.</p>
           <div id="tracking-settings-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <div id="tracking-settings-content"></div>

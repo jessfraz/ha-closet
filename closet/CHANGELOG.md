@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.23
+
+- Keep catalog controls and routine actions quiet. Explain degraded reader
+  coverage once and identify last-known garment states without turning the whole
+  inventory amber.
+
 ## 0.4.22
 
 - Give stale and failed refreshes distinct status colors and use shared badges

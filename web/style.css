@@ -53,19 +53,14 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 .copy-open { display: inline-flex; align-items: center; text-decoration: none; line-height: 1.3; min-height: 44px; max-width: 100%; padding: 7px 0; border: 0; background: transparent; color: var(--ink); font-size: 12px; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
 .copy-quantity { color: var(--muted); font-weight: 400; }
 .item-copy > .copy-quantity, .copies-context { font-size: 11px; line-height: 1.6; }
-.source-match { box-shadow: 0 0 0 1px currentColor; }
+.source-match .kit-status-badge { box-shadow: 0 0 0 1px currentColor; }
 .item-copy .tracking-pill { margin-top: 0; }
 .footwear-option { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; color: var(--ink); cursor: pointer; }
 .today-controls .footwear-option input { flex: 0 0 auto; width: 17px; height: 17px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .footwear-option:has(input:disabled) { color: var(--muted); cursor: default; }
 .brand-badge { align-self: flex-start; margin-top: 12px; color: var(--ink); background: var(--paper); }
-.source-badge { min-width: 44px; min-height: 44px; padding: 2px 6px; font-size: 10.5px; }
-.source-tone-0 { background: #deefd9; color: #35532c; border-color: #b9d5b0; }
-.source-tone-1 { background: #ffedb3; color: #75531a; border-color: #e6ce87; }
-.source-tone-2 { background: #eadcff; color: #5c3c83; border-color: #cdb3ea; }
-.source-tone-3 { background: #d5e5ff; color: #2d517a; border-color: #acc8ec; }
-.source-tone-4 { background: #f8dce5; color: #803c4c; border-color: #e6b2c2; }
-.source-tone-5 { background: #c8eee5; color: #286058; border-color: #9bcfc3; }
+.source-badge { display: grid; align-items: center; justify-items: start; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 10.5px; }
+.source-badge .kit-status-badge { max-width: 100%; font: inherit; white-space: normal; }
 .item-meta { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
 .qualifier { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 5px; }
 .image-note { display: block; font-size: 12px; line-height: 1.5; color: var(--warning); margin-top: 5px; }
@@ -189,14 +184,6 @@ textarea { min-height: 80px; }
 .reader-card dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .reader-health { margin-top: 12px; font-size: 12px; line-height: 1.65; }
 .settings-group { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 24px; }
-@media (prefers-color-scheme: dark) {
-  .source-tone-0 { background: #283a24; color: #c8dfbe; border-color: #4a6940; }
-  .source-tone-1 { background: #43371d; color: #f0d58d; border-color: #776032; }
-  .source-tone-2 { background: #352843; color: #d9c0f3; border-color: #634c7e; }
-  .source-tone-3 { background: #22374f; color: #bad7f6; border-color: #40658d; }
-  .source-tone-4 { background: #492b34; color: #f3c0ce; border-color: #80505f; }
-  .source-tone-5 { background: #1d3e38; color: #ace1d7; border-color: #3a7368; }
-}
 @media (max-width: 760px) {
   .item-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .suggestion { grid-template-columns: minmax(0,1fr); gap: 18px; }
