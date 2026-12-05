@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.25
+
+- Show active wardrobe filters below the controls. Remove one without losing the
+  others or an unsaved change.
+
 ## 0.4.24
 
 - Give the wardrobe search field the full row on phones and keep the selected

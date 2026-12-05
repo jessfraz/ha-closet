@@ -328,7 +328,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "closet"
-version = "0.4.24"
+version = "0.4.25"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -928,13 +928,13 @@ dependencies = [
 
 [[package]]
 name = "ha-app-kit-ha"
-version = "0.1.22"
-source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.22#9cc58414df2664b4f6b9133046b8cae40c95b6df"
+version = "0.1.23"
+source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.23#920867729099506929e1ab64970bf3c511ee4d1b"
 
 [[package]]
 name = "ha-app-kit-runtime"
-version = "0.1.22"
-source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.22#9cc58414df2664b4f6b9133046b8cae40c95b6df"
+version = "0.1.23"
+source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.23#920867729099506929e1ab64970bf3c511ee4d1b"
 dependencies = [
  "reqwest",
  "serde",
@@ -944,8 +944,8 @@ dependencies = [
 
 [[package]]
 name = "ha-app-ui"
-version = "0.1.22"
-source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.22#9cc58414df2664b4f6b9133046b8cae40c95b6df"
+version = "0.1.23"
+source = "git+https://github.com/jessfraz/ha-app-kit?tag=v0.1.23#920867729099506929e1ab64970bf3c511ee4d1b"
 
 [[package]]
 name = "hashbrown"

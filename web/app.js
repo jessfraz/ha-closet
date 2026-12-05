@@ -124,7 +124,27 @@ const inventoryFilters = createFilterToolbar(byId("inventory-filter-options"), {
     restoreFilters(Object.fromEntries(filterFields.map(([key]) => [key, ""])));
     applyFilters();
   },
+  onRemove(key) {
+    const search = byId("search");
+    const draft = search.value;
+    const keepDraft = draft.trim() !== appliedFilters.q;
+    navigate({ ...appliedFilters, [key]: "" }, null, { nextView: "inventory" });
+    if (keepDraft) search.value = draft;
+  },
 });
+
+function updateFilterToolbar(filters) {
+  const active = [];
+  for (const [key, id] of filterFields) {
+    const value = filters[key];
+    if (!value) continue;
+    const field = byId(id);
+    const label = field.labels[0].textContent.trim();
+    const display = id === "source" ? sourceLabels.get(value) || value : field.selectedOptions?.[0]?.label || value;
+    active.push({ id: key, label: `${label}: ${display}` });
+  }
+  inventoryFilters.update(active);
+}
 
 function restoreFilters(filters) {
   for (const [key, id] of filterFields) {
@@ -134,7 +154,7 @@ function restoreFilters(filters) {
     }
     control.value = filters[key];
   }
-  inventoryFilters.update(Object.values(filters).filter(Boolean).length);
+  updateFilterToolbar(filters);
 }
 
 function applyRoute(route, opener) {
@@ -641,6 +661,7 @@ async function loadInventory(append = false, { automatic = false } = {}) {
     byId("inventory-count").textContent = `${data.total} ${data.total === 1 ? "item" : "items"}${data.total !== data.scope_total ? ` · ${data.scope_total} in inventory` : ""}`;
     fillOptions(byId("brand"), data.facets.brands || [], "All brands");
     fillOptions(byId("category"), data.facets.categories || [], "All categories", categoryLabel);
+    updateFilterToolbar(appliedFilters);
     notice();
   } catch (error) {
     if (error.name !== "AbortError" && revision === listRevision) {

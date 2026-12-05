@@ -332,6 +332,20 @@ async def test_empty_inventory_can_clear_submitted_search_and_facets(
             await search.press("Enter")
             empty = page.get_by_role("heading", name="No matching items")
             await expect(empty).to_be_visible()
+            await page.locator("#filters summary").click()
+            chips = page.get_by_role("group", name="Active filters")
+            await search.fill("another draft")
+            await chips.get_by_role("button", name="Remove Brand: Label A").press(
+                "Enter"
+            )
+            await expect(brand).to_have_value("")
+            await expect(search).to_have_value("another draft")
+            await expect(
+                chips.get_by_role(
+                    "button", name="Remove Search: no fictional garment matches this"
+                )
+            ).to_be_focused()
+            await expect(empty).to_be_visible()
             await page.get_by_role("button", name="Clear filters").click(timeout=3500)
             await expect(search).to_have_value("")
             await expect(search).to_be_focused()
