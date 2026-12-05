@@ -14,7 +14,7 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 .filters > button, .today-controls .footwear-option { margin-top: calc(13px * 1.6 + var(--space-2)); }
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .select-value { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 18px; margin: 27px 0; }
+.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 294px), 1fr)); gap: var(--space-6) var(--space-4); margin: var(--space-6) 0; }
 .item-card, .item-piece { min-width: 0; position: relative; display: flex; flex-direction: column; }
 .item-open { text-decoration: none; display: block; width: 100%; min-height: 28px; text-align: left; color: var(--ink); padding: 0; background: transparent; border: 0; border-radius: 0; font-weight: 400; }
 /* One details control covers the photo/name; the two filter pills stay separate. */
@@ -39,6 +39,7 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 .photo .kit-image-label { padding: 18px; color: var(--muted); font: 12px/1.6 var(--mono); text-align: center; }
 .photo:is([data-image-state="empty"], [data-image-state="error"]) { background: var(--soft); border: 1px dashed var(--line); }
 .item-name { display: block; font-size: 14px; font-weight: 550; line-height: 1.5; margin-top: 6px; }
+.item-card .item-name { font-family: var(--font-display); font-size: clamp(1.125rem, 1rem + .5vw, 1.375rem); font-weight: 600; line-height: 1.25; }
 .photo + .item-name { margin-top: 12px; }
 .item-badges { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px; margin-top: 0; padding-top: 8px; }
 .item-badge { position: relative; z-index: 1; display: block; min-width: 44px; max-width: 100%; min-height: 44px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--control-radius, 8px); color: var(--muted); background: transparent; font-size: 11px; font-weight: 500; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
@@ -185,7 +186,7 @@ textarea { min-height: 80px; }
 .reader-health { margin-top: 12px; font-size: 12px; line-height: 1.65; }
 .settings-group { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 24px; }
 @media (max-width: 760px) {
-  .item-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .item-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .suggestion { grid-template-columns: minmax(0,1fr); gap: 18px; }
 }
 @media (max-width: 620px) {
