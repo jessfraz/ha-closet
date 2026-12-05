@@ -13,6 +13,7 @@ pre { overflow-x: auto; padding: 14px 16px; background: var(--soft); border-radi
 .filters > .field { flex: 1 1 180px; }
 .filters > button, .today-controls .footwear-option { margin-top: calc(13px * 1.6 + var(--space-2)); }
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#inventory-filter-options .kit-filter-fields { align-items: start; }
 .select-value { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 294px), 1fr)); gap: var(--space-6) var(--space-4); margin: var(--space-6) 0; }
 .item-card, .item-piece { min-width: 0; position: relative; display: flex; flex-direction: column; }
