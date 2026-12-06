@@ -10,6 +10,38 @@ from tests_web.test_app import login
 from tests_web.test_group_detail import prepare_group
 
 
+async def test_inventory_filter_values_only_repeat_when_clipped(
+    rust_backend: RustBackend,
+) -> None:
+    record = catalog_item()
+    brand = "Fictional long garment maker and clothing design collective"
+    record["brand"] = brand
+    await rust_backend.sync([record])
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page(viewport={"width": 1440, "height": 900})
+            await login(page, rust_backend)
+            await expect(page.locator(".item-card")).to_have_count(1)
+            fields = page.locator("#inventory-filter-options")
+            if not await fields.evaluate("details => details.open"):
+                await fields.locator("summary").click()
+            await expect(fields.locator(".select-value")).to_have_count(0)
+            brand_select = fields.get_by_label("Brand", exact=True)
+            await page.set_viewport_size({"width": 320, "height": 700})
+            if not await fields.evaluate("details => details.open"):
+                await fields.locator("summary").click()
+            await brand_select.select_option(label=brand)
+            hint = fields.locator(".select-value")
+            await expect(hint).to_have_text(brand)
+            await expect(hint).to_be_visible()
+            await expect(brand_select).to_have_accessible_name("Brand")
+            await brand_select.select_option(label="All brands")
+            await expect(hint).to_have_count(0)
+        finally:
+            await browser.close()
+
+
 async def test_long_item_name_leaves_the_close_label_inside_its_button(
     rust_backend: RustBackend,
 ) -> None:
