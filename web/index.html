@@ -34,7 +34,7 @@
           <a id="tracking-settings-tab" href="#/tracking-settings">Tracking settings</a>
         </nav>
         <section id="inventory" aria-labelledby="inventory-heading">
-          <div class="page-heading"><div><h1 id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
+          <div class="page-heading"><div><h1 class="kit-lead-title" id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
           <div id="tracking-health" class="tracking-health" role="status" hidden></div>
           <form id="filters" class="kit-filter-toolbar" role="search">
             <div class="kit-filter-search">
@@ -61,7 +61,7 @@
           <div class="catalog-note"><details><summary>Update the catalog</summary><p class="muted">Edit your TOML catalog, then sync it with its local photos in one command.</p><pre><code>ha-closet inventory sync --input wardrobe.toml</code></pre></details></div>
         </section>
         <section id="analytics" aria-labelledby="analytics-heading" hidden>
-          <div class="page-heading"><div><h1 id="analytics-heading">Analytics</h1></div><p id="analytics-range-label" class="muted"></p></div>
+          <div class="page-heading"><div><h1 class="kit-lead-title" id="analytics-heading">Analytics</h1></div><p id="analytics-range-label" class="muted"></p></div>
           <form id="analytics-filters" class="filters analytics-controls">
             <div class="field"><label for="analytics-period">Date range</label><select id="analytics-period"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select></div>
             <button type="submit" class="quiet">Apply range</button>
@@ -70,7 +70,7 @@
           <div id="analytics-content"></div>
         </section>
         <section id="tags" aria-labelledby="tags-heading" hidden>
-          <div class="page-heading"><div><h1 id="tags-heading">Tags</h1></div><p id="tag-progress" class="muted" role="status" aria-live="polite"></p></div>
+          <div class="page-heading"><div><h1 class="kit-lead-title" id="tags-heading">Tags</h1></div><p id="tag-progress" class="muted" role="status" aria-live="polite"></p></div>
           <p class="muted">Match each physical piece to a tag. A scan never changes your catalog.</p>
           <div id="tag-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <nav class="tag-modes" aria-label="Tag tasks">
@@ -81,13 +81,13 @@
           <div id="tag-workspace"></div>
         </section>
         <section id="tracking-settings" aria-labelledby="tracking-settings-heading" hidden>
-          <div class="page-heading"><div><h1 id="tracking-settings-heading">Tracking settings</h1></div></div>
+          <div class="page-heading"><div><h1 class="kit-lead-title" id="tracking-settings-heading">Tracking settings</h1></div></div>
           <p class="muted">Tracking starts automatically when you add an area.</p>
           <div id="tracking-settings-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <div id="tracking-settings-content"></div>
         </section>
         <section id="today" aria-labelledby="today-heading" hidden>
-          <div class="page-heading"><div><p id="today-date" class="eyebrow"></p><h1 id="today-heading">Today</h1></div><span class="experiment-label">OPTIONAL EXPERIMENT</span></div>
+          <div class="page-heading"><div><p id="today-date" class="eyebrow"></p><h1 class="kit-lead-title" id="today-heading">Today</h1></div><span class="experiment-label">OPTIONAL EXPERIMENT</span></div>
           <p class="muted">An outfit lottery using the synced inventory. No promises it picks a winner.</p>
           <div id="weather" class="weather"></div>
           <form id="generate" class="filters today-controls">
