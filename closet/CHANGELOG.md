@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.26
+
+- Show two wardrobe photos per row on small screens and repeat the selected
+  filter label only when it is clipped.
+
 ## 0.4.25
 
 - Show active wardrobe filters below the controls. Remove one without losing the

@@ -327,7 +327,10 @@ function readableSelectValues() {
       const text = select.selectedOptions[0]?.textContent || "";
       const style = getComputedStyle(select);
       measure.font = style.font;
-      const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 24;
+      // App Kit draws its chevron inside the trailing padding. Only native
+      // appearance (including forced colors) reserves additional arrow space.
+      const arrow = style.appearance === "none" ? 0 : 24;
+      const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - arrow;
       if (select.dataset.fullValue === "described" || measure.measureText(text).width <= available) {
         existing?.remove();
       } else {
