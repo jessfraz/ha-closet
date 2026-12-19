@@ -80,11 +80,11 @@ class HAProtocol:
             assert isinstance(structure, dict)
             # Exercise HA's real nested selectors and provider JSON schema.
             fields = {}
-            for name, field in structure.items():
-                assert isinstance(field, dict)
+            for name, field_definition in structure.items():
+                assert isinstance(field_definition, dict)
                 fields[name] = {
-                    "required": field["required"],
-                    "selector": field["selector"],
+                    "required": field_definition["required"],
+                    "selector": field_definition["selector"],
                 }
             schema = probatio.to_openapi(
                 probatio.Schema(selector.selector({"object": {"fields": fields}})),
