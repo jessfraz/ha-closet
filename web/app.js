@@ -1,6 +1,6 @@
 "use strict";
 
-import { shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
+import { inventorySearch, shell } from "./shell.js?v=__HA_APP_ASSET_ID__";
 import { createAppNavigation, createFilterToolbar, createImageLoader, createStatusBadge, dismissOnBackdrop, isPlainNavigationClick, revealCurrentView, setNotice } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 import { TrackingController } from "./tracking.js?v=__HA_APP_ASSET_ID__";
@@ -144,6 +144,7 @@ function updateFilterToolbar(filters) {
     active.push({ id: key, label: `${label}: ${display}` });
   }
   inventoryFilters.update(active);
+  inventorySearch?.setActive(active.length > 0);
 }
 
 function restoreFilters(filters) {
@@ -326,7 +327,9 @@ function readableSelectValues() {
       const existing = sibling?.classList.contains("select-value") ? sibling : null;
       const text = select.selectedOptions[0]?.textContent || "";
       const style = getComputedStyle(select);
-      measure.font = style.font;
+      // The system stack uses font features that cannot be serialized in
+      // the font shorthand. An empty assignment leaves canvas at 10px.
+      measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       // App Kit draws its chevron inside the trailing padding. Only native
       // appearance (including forced colors) reserves additional arrow space.
       const arrow = style.appearance === "none" ? 0 : 24;
@@ -386,6 +389,10 @@ function filterFromBadge(field, value, label) {
   if (![...select.options].some((option) => option.value === value)) select.add(new Option(label, value));
   select.value = value;
   applyFilters();
+  if (inventorySearch) {
+    inventorySearch.setOpen(true);
+    byId("clear-inventory-filters").focus();
+  }
 }
 
 function filterBadge(field, value, label, accessibleLabel) {
@@ -421,15 +428,18 @@ function safetyWorkBadge() {
 function itemCard(item, compact = false, presentation = "card", variantId = null) {
   const card = element("article", compact ? "item-piece" : "item-card");
   card.dataset.catalogId = item.id;
-  if (!variantId) card.append(photo(item, 0, presentation));
-  if (item.brand) card.append(filterBadge("brand", item.brand, item.brand, `Show all items by ${item.brand}`));
-  const link = recordLink(variantId ? "item-open group-open" : "item-open item-name", null, variantId || item.id, Boolean(variantId));
+  const brand = item.brand && filterBadge("brand", item.brand, item.brand, `Show all items by ${item.brand}`);
+  const link = recordLink(compact ? "item-open item-name" : "item-open", null, variantId || item.id, Boolean(variantId));
   link.setAttribute("aria-label", variantId ? `View all copies of ${item.name}` : `View ${item.name}`);
-  if (variantId) {
-    card.classList.add("group-card");
-    card.dataset.variantId = variantId;
-    link.append(photo(item, 0, presentation), element("span", "item-name", item.name));
-  } else link.textContent = item.name;
+  if (variantId) card.dataset.variantId = variantId;
+  const image = photo(item, 0, presentation);
+  if (compact) {
+    card.append(image);
+    if (brand) card.append(brand);
+    link.textContent = item.name;
+  } else {
+    link.append(image, element("span", "item-name", item.name));
+  }
   const metadata = [item.size, item.color].filter((value) => value !== null && value !== undefined && value !== "");
   const reference = Array.isArray(item.images) ? item.images[0] : null;
   const description = [item.brand];
@@ -442,14 +452,15 @@ function itemCard(item, compact = false, presentation = "card", variantId = null
   if (item.usage?.kind === "safety_work_only") card.append(safetyWorkBadge());
   const trackingBadge = tracking.badge(item);
   if (trackingBadge) card.append(trackingBadge);
+  const badges = element("div", "item-badges");
+  if (!compact && brand) badges.append(brand);
   const source = sourceOf(item);
   const label = sourceLabel(item);
   if (source !== null && label !== null) {
     sourceLabels.set(source, label);
-    const badges = element("div", "item-badges");
     badges.append(filterBadge("source", source, label, `Show all items from ${label}`));
-    card.append(badges);
   }
+  if (badges.childElementCount) card.append(badges);
   return card;
 }
 
@@ -546,7 +557,9 @@ function inventoryCard(item, group, first) {
   const card = itemCard(item, false, first ? "first" : "card", group?.identity.variant_id);
   if (grouped) {
     card.querySelector(":scope > .tracking-pill")?.remove();
-    card.querySelector(":scope > .item-badges")?.remove();
+    const filters = card.querySelector(":scope > .item-badges");
+    filters?.querySelector(".source-badge")?.remove();
+    if (filters && !filters.childElementCount) filters.remove();
     const metadata = card.querySelector(":scope > .item-meta");
     if (metadata) { metadata.textContent = item.color || ""; metadata.hidden = !item.color; }
     const reference = Array.isArray(item.images) ? item.images[0] : null;
@@ -701,7 +714,7 @@ async function loadDetail(itemId, variantId = null, opener = null) {
       if (detailOpener && !detailOpener.isConnected) {
         const replacement = [...byId(view).querySelectorAll("a[data-closet-record]")]
           .find((link) => link.href === detailOpener.href);
-        (replacement || byId(`${view}-tab`)).focus();
+        (replacement || byId("closet-views").querySelector("summary") || byId(`${view}-tab`)).focus();
       }
     }
     detailOpener = null;
@@ -967,6 +980,7 @@ function renderWeather(result) {
 
 async function renderToday(data, revision) {
   if (!object(data) || typeof data.date !== "string" || typeof data.timezone !== "string") throw new APIError(200, "invalid_response");
+  const firstVisit = lastToday === null;
   lastToday = data;
   byId("today-date").textContent = `${data.date} · ${data.timezone}`;
   const generation = object(data.generation) ? data.generation : null;
@@ -1020,6 +1034,11 @@ async function renderToday(data, revision) {
   }
   if (revision !== todayRevision || view !== "today") return;
   byId("suggestions").replaceChildren(cards);
+  // A saved outfit is the destination. Keep the request open on errors or
+  // while editing so the wearer can check the exact footwear requirement.
+  const options = byId("outfit-options");
+  if (!result || message || pendingGeneration) options.open = true;
+  else if (firstVisit && !todayDraft && !options.contains(document.activeElement)) options.open = false;
   clearTimeout(pollTimer);
   if (running && view === "today" && !document.hidden) {
     if (!pollDeadline) pollDeadline = Date.now() + 90000;
@@ -1096,7 +1115,8 @@ function showView(next) {
     if (view === name) byId(`${name}-tab`).setAttribute("aria-current", "page");
     else byId(`${name}-tab`).removeAttribute("aria-current");
   }
-  revealCurrentView(byId("closet-views"));
+  if (inventorySearch) inventorySearch.button.hidden = view !== "inventory";
+  else revealCurrentView(byId("closet-views"));
   tracking.setView(view);
   clearTimeout(pollTimer);
   notice();

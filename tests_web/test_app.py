@@ -181,10 +181,11 @@ async def test_shell_and_item_controls_fit_mobile_and_dark_mode(
                     "button", name="Refresh", exact=True
                 ).bounding_box()
                 assert header is not None
-                assert wordmark is not None and wordmark["x"] == 20
+                gutter = 16 if width <= 350 else 20
+                assert wordmark is not None and wordmark["x"] == gutter
                 assert (
                     refresh is not None
-                    and refresh["x"] + refresh["width"] == width - 20
+                    and refresh["x"] + refresh["width"] == width - gutter
                 )
                 assert wordmark is not None and refresh is not None
                 assert (
@@ -202,7 +203,7 @@ async def test_shell_and_item_controls_fit_mobile_and_dark_mode(
                 footer_rows = []
                 for row in await page.locator(".app-footer > p, .app-footer > a").all():
                     box = await row.bounding_box()
-                    assert box is not None and box["x"] == 20
+                    assert box is not None and box["x"] == gutter
                     footer_rows.append(box["y"])
                 assert footer_rows[0] < footer_rows[1] < footer_rows[2]
             await page.screenshot(
@@ -474,6 +475,9 @@ async def test_uncertain_gateway_reply_retries_the_accepted_generation(
                 "not acknowledged"
             )
             await retry.click()
+            # A prior read can already show the accepted outfit. Wait for the
+            # retry response before tearing down the browser and its routes.
+            await expect(retry).to_be_hidden()
             await expect(
                 page.get_by_role("heading", name="Example combination")
             ).to_be_visible()
