@@ -31,14 +31,14 @@
           <a id="today-tab" href="#/today">Today</a>
           <a id="analytics-tab" href="#/analytics">Analytics</a>
           <a id="tags-tab" href="#/tags">Tags</a>
-          <a id="tracking-settings-tab" href="#/tracking-settings">Tracking settings</a>
+          <a id="tracking-settings-tab" href="#/tracking-settings" aria-label="Tracking settings">Tracking<span>&nbsp;settings</span></a>
         </nav>
         <section id="inventory" aria-labelledby="inventory-heading">
           <div class="page-heading"><div><h1 class="kit-lead-title" id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
           <div id="tracking-health" class="tracking-health" role="status" hidden></div>
           <form id="filters" class="kit-filter-toolbar" role="search">
             <div class="kit-filter-search">
-              <label for="search">Search<input id="search" type="search" placeholder="Brand, item, or SKU" maxlength="200"></label>
+              <label for="search">Search<input id="search" type="search" placeholder="Item or brand" title="Search by brand, item, or SKU" maxlength="200"></label>
               <button type="submit" class="quiet">Search</button>
             </div>
             <button id="clear-inventory-filters" class="quiet" type="button" hidden>Clear filters</button>

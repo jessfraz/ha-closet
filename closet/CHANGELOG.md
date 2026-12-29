@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.27
+
+- Keep the inventory, search and tracking controls in view when Home Assistant
+  is narrow or rotated. Give item names a full touch target.
+
 ## 0.4.26
 
 - Show two wardrobe photos per row on small screens and repeat the selected

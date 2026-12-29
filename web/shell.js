@@ -7,6 +7,8 @@ if (!(header instanceof HTMLElement) || !(footer instanceof HTMLElement)) {
 }
 
 export const shell = mountAppShell({
+  viewBar: document.getElementById("closet-views"),
+  refresh: document.getElementById("refresh"),
   name: "Closet",
   header,
   footer,
