@@ -319,3 +319,22 @@ textarea { min-height: 80px; }
 }
 
 .tag-queue-card .tracking-form { grid-template-columns: minmax(0,1fr); }
+
+@media (max-width: 1024px), (max-height: 500px) {
+  #filters { margin-block: var(--space-3); }
+  .item-grid { margin-block: var(--space-3); }
+  .item-grid .item-name { min-height: var(--control-size); }
+}
+@media (max-width: 520px) {
+  .kit-view-bar #tracking-settings-tab span { display: none; }
+  .kit-view-bar #closet-views { gap: 2px; }
+  .kit-view-bar #closet-views a { padding-inline: 3px; }
+}
+@media (max-width: 378px) {
+  .kit-view-bar #closet-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kit-view-bar #tracking-settings-tab { grid-column: span 2; }
+  .kit-view-bar #tracking-settings-tab span { display: inline; }
+}
+@media (min-width: 540px) and (max-height: 500px) {
+  .item-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
