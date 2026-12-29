@@ -327,7 +327,9 @@ function readableSelectValues() {
       const existing = sibling?.classList.contains("select-value") ? sibling : null;
       const text = select.selectedOptions[0]?.textContent || "";
       const style = getComputedStyle(select);
-      measure.font = style.font;
+      // The system stack uses font features that cannot be serialized in
+      // the font shorthand. An empty assignment leaves canvas at 10px.
+      measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       // App Kit draws its chevron inside the trailing padding. Only native
       // appearance (including forced colors) reserves additional arrow space.
       const arrow = style.appearance === "none" ? 0 : 24;
