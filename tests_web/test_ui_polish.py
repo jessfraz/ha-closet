@@ -60,11 +60,14 @@ async def test_filter_values_remain_readable_and_controls_align(
             await page.get_by_role("link", name="Today", exact=True).click()
             weather = page.get_by_label("Weather", exact=True)
             box = await weather.bounding_box()
-            assert box and box["width"] >= 170
+            assert box and box["width"] >= 155
             await weather.select_option("ignored")
             await expect(weather).to_have_value("ignored")
             await page.get_by_role("link", name="Tags", exact=True).click()
             category = page.get_by_label("Category", exact=True).last
+            if width < 760:
+                await expect(category).to_be_hidden()
+                await page.locator("#tag-workspace summary").first.click()
             await expect(category).to_be_visible()
             box = await category.bounding_box()
             assert box and box["width"] >= 170

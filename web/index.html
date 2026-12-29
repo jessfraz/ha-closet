@@ -34,7 +34,7 @@
           <a id="tracking-settings-tab" href="#/tracking-settings" aria-label="Tracking settings">Tracking<span>&nbsp;settings</span></a>
         </nav>
         <section id="inventory" aria-labelledby="inventory-heading">
-          <div class="page-heading"><div><h1 class="kit-lead-title" id="inventory-heading">Inventory</h1></div><p id="inventory-count" class="muted" role="status" aria-live="polite"></p></div>
+          <div class="page-heading"><div><h1 class="kit-lead-title" id="inventory-heading">Inventory</h1></div></div>
           <div id="tracking-health" class="tracking-health" role="status" hidden></div>
           <form id="filters" class="kit-filter-toolbar" role="search">
             <div class="kit-filter-search">
@@ -55,9 +55,10 @@
             </details>
           </form>
           <div id="inventory-empty" class="empty" hidden><h2>No items yet</h2><p class="muted">Sync a TOML catalog to fill the closet.</p></div>
-          <div id="item-grid" class="item-grid"></div>
+          <div id="item-grid" class="item-grid kit-gallery"></div>
           <button id="load-more" type="button" class="quiet" hidden>Load more</button>
           <div id="page-sentinel" aria-hidden="true" hidden></div>
+          <p id="inventory-count" class="muted" role="status" aria-live="polite"></p>
           <div class="catalog-note"><details><summary>Update the catalog</summary><p class="muted">Edit your TOML catalog, then sync it with its local photos in one command.</p><pre><code>ha-closet inventory sync --input wardrobe.toml</code></pre></details></div>
         </section>
         <section id="analytics" aria-labelledby="analytics-heading" hidden>
@@ -71,12 +72,12 @@
         </section>
         <section id="tags" aria-labelledby="tags-heading" hidden>
           <div class="page-heading"><div><h1 class="kit-lead-title" id="tags-heading">Tags</h1></div><p id="tag-progress" class="muted" role="status" aria-live="polite"></p></div>
-          <p class="muted">Match each physical piece to a tag. A scan never changes your catalog.</p>
+          <p class="muted">Scanning a tag won’t change the catalog.</p>
           <div id="tag-notice" class="notice" role="status" aria-live="polite" hidden></div>
           <nav class="tag-modes" aria-label="Tag tasks">
             <button id="enroll-mode" class="quiet" type="button" aria-pressed="true">Enroll</button>
-            <button id="installation-mode" class="quiet" type="button" aria-pressed="false">Installation queue</button>
-            <button id="lookup-mode" class="quiet" type="button" aria-pressed="false">Look up a tag</button>
+            <button id="installation-mode" class="quiet" type="button" aria-pressed="false" aria-label="Installation queue">Queue</button>
+            <button id="lookup-mode" class="quiet" type="button" aria-pressed="false" aria-label="Look up a tag">Look up</button>
           </nav>
           <div id="tag-workspace"></div>
         </section>
@@ -87,20 +88,22 @@
           <div id="tracking-settings-content"></div>
         </section>
         <section id="today" aria-labelledby="today-heading" hidden>
-          <div class="page-heading"><div><p id="today-date" class="eyebrow"></p><h1 class="kit-lead-title" id="today-heading">Today</h1></div><span class="experiment-label">OPTIONAL EXPERIMENT</span></div>
-          <p class="muted">An outfit lottery using the synced inventory. No promises it picks a winner.</p>
+          <div class="page-heading"><div><p id="today-date" class="eyebrow"></p><h1 class="kit-lead-title" id="today-heading">Today</h1></div><span class="experiment-label">Optional experiment</span></div>
           <div id="weather" class="weather"></div>
-          <form id="generate" class="filters today-controls">
-            <div class="field"><label for="occasion">Occasion</label><select id="occasion"><option value="all">All</option><option value="everyday">Everyday</option><option value="work">Work</option><option value="dinner">Evening</option><option value="bedtime">Bedtime</option></select></div>
-            <div class="field"><label for="weather-mode">Weather</label><select id="weather-mode"><option value="required">Use forecast</option><option value="ignored">Ignore forecast</option></select></div>
-            <label class="footwear-option" for="steel-toe"><input id="steel-toe" type="checkbox">Steel-toe footwear required</label>
-            <button id="suggest" type="submit">Suggest outfits</button>
-          </form>
+          <details id="outfit-options" open>
+            <summary>Outfit options</summary>
+            <form id="generate" class="filters today-controls">
+              <div class="field"><label for="occasion">Occasion</label><select id="occasion"><option value="all">All</option><option value="everyday">Everyday</option><option value="work">Work</option><option value="dinner">Evening</option><option value="bedtime">Bedtime</option></select></div>
+              <div class="field"><label for="weather-mode">Weather</label><select id="weather-mode"><option value="required">Use forecast</option><option value="ignored">Ignore forecast</option></select></div>
+              <label class="footwear-option" for="steel-toe"><input id="steel-toe" type="checkbox">Steel-toe footwear required</label>
+              <button id="suggest" type="submit">Suggest outfits</button>
+            </form>
+          </details>
           <p id="today-input-note" class="muted" hidden>These controls are a new request. The result below keeps its original settings.</p>
           <p id="generation-state" class="notice" role="status" aria-live="polite" hidden></p>
           <p id="today-result-label" class="result-label"></p>
           <div id="suggestions" class="suggestions"></div>
-          <div id="today-empty" class="empty" hidden><h2>No suggestions yet</h2><p class="muted">Nothing runs just by opening this page. Choose an occasion and select Suggest outfits when ready.</p></div>
+          <div id="today-empty" class="empty" hidden><h2>No suggestions yet</h2><p class="muted">Choose an occasion to suggest outfits from your closet. Nothing runs automatically.</p></div>
         </section>
       </div>
     </main>

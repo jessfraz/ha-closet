@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.28
+
+- Give inventory and outfits more room for photos. Keep wear trends, tag setup
+  and tracking controls focused on their own tasks.
+
 ## 0.4.27
 
 - Keep the inventory, search and tracking controls in view when Home Assistant

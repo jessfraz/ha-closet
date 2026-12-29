@@ -426,7 +426,13 @@ export class TrackingController {
       source: this.field("Source", [["", "All sources"], ...facets.sources.map((value) => [value.source, value.label])], this.queueQuery?.source),
     };
     fields.q.input.type = "search"; fields.q.input.maxLength = 200;
-    for (const field of Object.values(fields)) form.append(field.wrapper);
+    const options = this.node("details", "queue-options");
+    const choices = this.node("div", "queue-settings");
+    choices.append(fields.brand.wrapper, fields.category.wrapper, fields.source.wrapper);
+    const count = [fields.brand, fields.category, fields.source].filter((field) => field.input.value).length;
+    options.append(this.node("summary", "", count ? "Filters (" + count + ")" : "Filters"), choices);
+    options.open = count > 0 || window.matchMedia("(min-width: 760px)").matches;
+    form.append(fields.q.wrapper, options);
     const search = this.node("button", "quiet", "Find garments"); search.type = "submit";
     form.append(search);
     form.addEventListener("submit", async (event) => {

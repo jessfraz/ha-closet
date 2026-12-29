@@ -73,8 +73,8 @@ async def test_cards_read_image_brand_name_then_source_without_a_status_gap(
                 source = await card.locator(".source-badge").bounding_box()
                 box = await card.bounding_box()
                 assert photo and brand and name and source and box
-                assert photo["y"] + photo["height"] <= brand["y"]
-                assert brand["y"] + brand["height"] <= name["y"]
+                assert photo["y"] + photo["height"] <= name["y"]
+                assert name["y"] + name["height"] <= brand["y"]
                 assert name["y"] + name["height"] <= source["y"]
                 gap = await card.locator(".source-badge").evaluate("""badge => {
                     const holder = badge.parentElement;
@@ -83,19 +83,13 @@ async def test_cards_read_image_brand_name_then_source_without_a_status_gap(
                         - prior.getBoundingClientRect().bottom;
                 }""")
                 assert abs(gap) <= 1, "source badge must follow its garment status"
-                assert source["height"] >= 24 and brand["height"] >= 26
-                assert (
-                    await card.locator(".source-badge").evaluate(
-                        "button => getComputedStyle(button).fontSize"
+                for selector in (".source-badge", ".brand-badge"):
+                    target = card.locator(selector)
+                    bounds = await target.bounding_box()
+                    assert bounds and min(bounds["width"], bounds["height"]) >= 44
+                    assert await target.evaluate(
+                        "el => parseFloat(getComputedStyle(el).fontSize) >= 13"
                     )
-                    == "10.5px"
-                )
-                assert (
-                    await card.locator(".brand-badge").evaluate(
-                        "button => getComputedStyle(button).fontSize"
-                    )
-                    == "11px"
-                )
                 await expect(card.get_by_role("button")).to_have_count(2)
                 await expect(card.get_by_role("link")).to_have_count(1)
                 await expect(
@@ -108,12 +102,15 @@ async def test_cards_read_image_brand_name_then_source_without_a_status_gap(
             brand = card.locator(".brand-badge")
             detail = card.locator(".item-open")
             source = card.locator(".source-badge")
-            await brand.focus()
+            await detail.focus()
             await page.keyboard.press("Tab")
-            await expect(detail).to_be_focused()
+            await expect(brand).to_be_focused()
             await page.keyboard.press("Tab")
             await expect(source).to_be_focused()
             await page.keyboard.press("Shift+Tab")
+            await expect(brand).to_be_focused()
+            await page.keyboard.press("Shift+Tab")
+            await expect(detail).to_be_focused()
             await page.keyboard.press("Enter")
             await expect(page.get_by_role("dialog")).to_be_visible()
             await page.get_by_role("button", name="Close item details").click()

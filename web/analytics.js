@@ -106,8 +106,8 @@ export class AnalyticsController {
     }
     const summary = this.node("dl", "analytics-summary");
     for (const [label, value, detail] of [
-      ["Wear episodes", data.inferred_wears, "Inferred from confirmed movement"],
-      ["Items worn", data.distinct_items_worn, "Distinct catalog items in this range"],
+      ["Wear episodes", data.inferred_wears, "Inferred from movement"],
+      ["Items worn", data.distinct_items_worn, "Distinct items"],
       ["Tracked pieces", data.tracked_units, `Of ${count(data.total_units, "physical piece")}`],
     ]) {
       const metric = this.node("div", "analytics-metric");

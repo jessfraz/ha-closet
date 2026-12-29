@@ -205,7 +205,7 @@ async def test_exact_purchase_keeps_source_price_units_history_and_back_path(
             await group.get_by_role(
                 "button", name="Show all items by Example label"
             ).focus()
-            await page.keyboard.press("Tab")
+            await page.keyboard.press("Shift+Tab")
             main = group.get_by_role(
                 "link", name="View all copies of Example grouped tee", exact=True
             )
@@ -342,7 +342,9 @@ async def test_back_and_exact_purchase_ignore_late_variant_response(
             await page.route("**/v1/variants/example-variant/items", delayed)
             await login(page, rust_backend, manual_paging=True)
             group = page.locator('[data-variant-id="example-variant"]')
-            await group.locator(".group-open").click()
+            await group.get_by_role(
+                "link", name="View all copies of Example grouped tee"
+            ).click()
             async with asyncio.timeout(5):
                 await started.wait()
             await page.go_back()

@@ -1,4 +1,4 @@
-import { mountAppShell } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
+import { createSearchToggle, createViewMenu, mountAppShell } from "./app-kit.js?v=__HA_KIT_ASSET_ID__";
 
 const header = document.querySelector(".app-header");
 const footer = document.getElementById("app-footer");
@@ -8,7 +8,6 @@ if (!(header instanceof HTMLElement) || !(footer instanceof HTMLElement)) {
 
 export const shell = mountAppShell({
   viewBar: document.getElementById("closet-views"),
-  refresh: document.getElementById("refresh"),
   name: "Closet",
   header,
   footer,
@@ -18,3 +17,14 @@ export const shell = mountAppShell({
 });
 shell.version.id = "app-version";
 shell.status.id = "service-status";
+
+export const inventorySearch = header.classList.contains("kit-view-bar")
+  ? createSearchToggle(document.getElementById("filters"), document.getElementById("search"), "Search and filter inventory")
+  : null;
+if (inventorySearch) {
+  createViewMenu(document.getElementById("closet-views"), { actions: [document.getElementById("refresh")] });
+  header.querySelector(".header-actions").append(inventorySearch.button);
+  for (const title of document.querySelectorAll("#app section > .page-heading h1")) {
+    title.classList.add("kit-visually-hidden");
+  }
+}
