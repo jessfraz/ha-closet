@@ -20,12 +20,14 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
 ) -> None:
     first = catalog_item("example-000", name="Example grouped top")
     second = catalog_item("example-999", name="Example grouped top")
+    color = "CarmineRose/MidnightForest"
     for record, size in ((first, "M"), (second, "L")):
         record["identity"] = {
             "style_id": "example-style",
             "variant_id": "example-variant",
         }
         record["size"] = size
+        record["color"] = color
         record["images"] = [
             {
                 "url": "https://images.example.invalid/garment.svg",
@@ -72,6 +74,14 @@ async def test_grouped_copies_are_complete_before_later_pages_and_keep_details(
             await login(page, rust_backend, manual_paging=True)
             await expect(page.locator(".item-card")).to_have_count(50)
             group = page.locator('[data-variant-id="example-variant"]')
+            caption = group.locator(".item-meta")
+            await expect(caption).to_have_text(color)
+            assert await caption.evaluate(
+                "label => label.scrollWidth <= label.clientWidth"
+            )
+            await expect(group.locator(".item-open")).to_have_accessible_description(
+                f"Example label · {color}"
+            )
             await expect(group.locator(".owned-count")).to_have_text(
                 "2 pieces · 2 purchases"
             )

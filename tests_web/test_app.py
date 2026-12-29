@@ -124,6 +124,8 @@ async def test_shell_and_item_controls_fit_mobile_and_dark_mode(
 ) -> None:
     record = catalog_item(name="Example long-name cotton jersey tee")
     record["brand"] = "Example extended name clothing label"
+    color = "IndigoHeatherMarledSapphire"
+    record["color"] = color
     record["shop"] = {
         "id": "demo-long-label",
         "label": "Demo atelier with an exceptionally descriptive label",
@@ -148,6 +150,12 @@ async def test_shell_and_item_controls_fit_mobile_and_dark_mode(
             page.on("pageerror", lambda error: errors.append(str(error)))
             await login(page, rust_backend)
             await expect(page.locator(".item-card")).to_have_count(1)
+            metadata = page.locator(".item-card .item-meta")
+            await expect(metadata).to_have_text(color)
+            assert await metadata.evaluate(
+                "label => label.scrollWidth <= label.clientWidth && "
+                "label.scrollHeight <= label.clientHeight"
+            )
             assert not await page.evaluate(
                 "document.documentElement.scrollWidth > window.innerWidth"
             )
