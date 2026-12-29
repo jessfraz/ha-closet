@@ -447,7 +447,15 @@ function itemCard(item, compact = false, presentation = "card", variantId = null
   if (object(reference) && reference.notes) description.push(reference.notes);
   link.setAttribute("aria-description", description.filter(Boolean).join(" · "));
   card.append(link);
-  if (!compact && metadata.length) card.append(element("span", "item-meta", metadata.join(" · ")));
+  if (!compact && metadata.length) {
+    const caption = element("span", "item-meta");
+    // Keep each color together when a multi-color label spans two lines.
+    for (const [index, part] of metadata.join(" · ").split("/").entries()) {
+      if (index) caption.append("/", element("wbr"));
+      caption.append(part);
+    }
+    card.append(caption);
+  }
   if (object(reference) && reference.notes) card.append(element("span", "image-note", reference.notes));
   if (item.usage?.kind === "safety_work_only") card.append(safetyWorkBadge());
   const trackingBadge = tracking.badge(item);
@@ -554,16 +562,14 @@ function inventoryCard(item, group, first) {
     }
     return existing.card;
   }
-  const card = itemCard(item, false, first ? "first" : "card", group?.identity.variant_id);
+  // Sizes belong to individual purchases, not the shared photo.
+  const displayItem = grouped ? { ...item, size: null } : item;
+  const card = itemCard(displayItem, false, first ? "first" : "card", group?.identity.variant_id);
   if (grouped) {
     card.querySelector(":scope > .tracking-pill")?.remove();
     const filters = card.querySelector(":scope > .item-badges");
     filters?.querySelector(".source-badge")?.remove();
     if (filters && !filters.childElementCount) filters.remove();
-    const metadata = card.querySelector(":scope > .item-meta");
-    if (metadata) { metadata.textContent = item.color || ""; metadata.hidden = !item.color; }
-    const reference = Array.isArray(item.images) ? item.images[0] : null;
-    card.querySelector(".item-open").setAttribute("aria-description", [item.brand, item.color, object(reference) ? reference.notes : null].filter(Boolean).join(" · "));
     renderCopies(card, item, group);
   }
   inventoryCards.set(key, { card, item, summary: group ? JSON.stringify(group) : null });

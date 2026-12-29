@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.29
+
+- Keep long color and size names inside their own cards, even on a narrow
+  phone. Photos stay the same size and the full label stays readable.
+
 ## 0.4.28
 
 - Give inventory and outfits more room for photos. Keep wear trends, tag setup
