@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.30
+
+- Unfold to see more filters without losing the brand selection. Fold back to
+  the same inventory search.
+
 ## 0.4.29
 
 - Keep long color and size names inside their own cards, even on a narrow

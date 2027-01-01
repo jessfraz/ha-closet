@@ -37,10 +37,17 @@ async def assert_crop_geometry(
     assert await image.evaluate(
         "image => image.complete && [image.naturalWidth, image.naturalHeight]"
     ) == list(original_size)
-    outer = await photo.bounding_box()
-    frame = await viewport.bounding_box()
-    pixels = await image.bounding_box()
-    assert outer is not None and frame is not None and pixels is not None
+    # The filters can reflow the gallery between browser calls. Measure all
+    # three boxes in the same frame, including immediately after a resize.
+    await expect(image).to_be_visible()
+    outer, frame, pixels = await photo.evaluate(
+        """photo => {
+            const frame = photo.querySelector(".photo-crop");
+            return [photo, frame, frame.querySelector("img")].map(
+                node => node.getBoundingClientRect().toJSON()
+            );
+        }"""
+    )
     x, y, width, height = crop
     original_aspect = original_size[0] / original_size[1]
     aspect = original_aspect * width / height

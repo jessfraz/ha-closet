@@ -24,13 +24,12 @@ async def test_inventory_filter_values_only_repeat_when_clipped(
             await login(page, rust_backend)
             await expect(page.locator(".item-card")).to_have_count(1)
             fields = page.locator("#inventory-filter-options")
-            if not await fields.evaluate("details => details.open"):
-                await fields.locator("summary").click()
-            await expect(fields.locator(".select-value")).to_have_count(0)
             brand_select = fields.get_by_label("Brand", exact=True)
+            await expect(brand_select).to_be_visible()
+            await expect(fields.locator(".select-value")).to_have_count(0)
             await page.set_viewport_size({"width": 320, "height": 700})
-            if not await fields.evaluate("details => details.open"):
-                await fields.locator("summary").click()
+            await expect(brand_select).to_be_hidden()
+            await fields.locator("summary").click()
             await brand_select.select_option(label=brand)
             hint = fields.locator(".select-value")
             await expect(hint).to_have_text(brand)
