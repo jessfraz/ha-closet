@@ -65,6 +65,9 @@ async def test_cards_read_image_brand_name_then_source_without_a_status_gap(
             await login(page, rust_backend)
             cards = page.locator(".item-card")
             await expect(cards).to_have_count(2)
+            if width == 1100:
+                # The wide filter row moves the cards when it opens.
+                await expect(page.get_by_label("Brand", exact=True)).to_be_visible()
             for card in await cards.all():
                 await expect(card.locator(".tracking-pill")).to_be_visible()
                 photo = await card.locator(".photo").bounding_box()
